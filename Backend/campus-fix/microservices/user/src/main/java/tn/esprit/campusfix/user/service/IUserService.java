@@ -1,0 +1,17 @@
+package tn.esprit.campusfix.user.service;
+
+import java.util.List;
+import tn.esprit.campusfix.user.entities.Utilisateur;
+
+public interface IUserService {
+
+    List<Utilisateur> retrieveAllUsers();
+
+    Utilisateur retrieveUser(Long id);
+
+    Utilisateur addUser(Utilisateur utilisateur);
+
+    Utilisateur modifyUser(Long id, Utilisateur utilisateur);
+
+    void removeUser(Long id);
+}
