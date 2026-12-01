@@ -7,7 +7,13 @@
       <list>
         <option value="$PROJECT_DIR$/Backend/campus-fix/pom.xml" />
         <option value="$PROJECT_DIR$/Backend/campus-fix/microservices/maintenance/pom.xml" />
+        <option value="$PROJECT_DIR$/Backend/campus-fix/microservices/eureka/pom.xml" />
       </list>
+    </option>
+    <option name="ignoredFiles">
+      <set>
+        <option value="$PROJECT_DIR$/Backend/campus-fix/pom.xml" />
+      </set>
     </option>
   </component>
   <component name="ProjectRootManager" version="2" languageLevel="JDK_X" default="true" project-jdk-name="openjdk-26" project-jdk-type="JavaSDK">
