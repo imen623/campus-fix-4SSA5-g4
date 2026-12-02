@@ -8,6 +8,8 @@
         <option value="$PROJECT_DIR$/Backend/campus-fix/pom.xml" />
         <option value="$PROJECT_DIR$/Backend/campus-fix/microservices/maintenance/pom.xml" />
         <option value="$PROJECT_DIR$/Backend/campus-fix/microservices/eureka/pom.xml" />
+        <option value="$PROJECT_DIR$/Backend/campus-fix/microservices/user/pom.xml" />
+        <option value="$PROJECT_DIR$/Backend/campus-fix/microservices/Gateway/pom.xml" />
       </list>
     </option>
   </component>

@@ -59,6 +59,12 @@
             <artifactId>spring-cloud-starter-netflix-eureka-client</artifactId>
         </dependency>
 
+        <!-- OpenFeign (pour la communication synchrone entre microservices) -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-openfeign</artifactId>
+        </dependency>
+
         <!-- DevTools (pour le rechargement à chaud) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -89,7 +95,7 @@
             <version>2.5.0</version>
         </dependency>
 
-        <!-- Dépendance de Test standard (inclut JUnit, Mockito, AssertJ, etc.) -->
+        <!-- Dépendance de Test standard -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
