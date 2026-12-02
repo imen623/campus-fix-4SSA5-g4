@@ -1,0 +1,174 @@
+{
+  "info": {
+    "_postman_id": "e438dc95-151c-43d7-9aba-f67a4e21ed1b",
+    "name": "Campus Fix - User - Postman Requests",
+    "description": "Requetes manuelles de la partie User du TP API Gateway. Toutes les requetes passent par la Gateway WebMVC. Demarrer MySQL, Eureka, User puis Gateway. La variable gatewayUrl vaut http://localhost:8089. Commencer par creer un utilisateur TP avec POST (201), copier son id dans la variable de collection userId, puis consulter, modifier et supprimer uniquement cet utilisateur. userId est volontairement vide a l import. Les valeurs dynamiques Postman $timestamp et $guid limitent les conflits de username et d email. Aucun script de test, assertion ou script de preparation n est inclus.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "gatewayUrl",
+      "value": "http://localhost:8089",
+      "type": "string",
+      "description": "Adresse de la Gateway. Ne pas remplacer par l adresse directe du microservice User."
+    },
+    {
+      "key": "userId",
+      "value": "",
+      "type": "string",
+      "description": "Apres POST, copier ici l id du seul utilisateur cree pour cet atelier. Laisser vide avant sa creation."
+    }
+  ],
+  "item": [
+    {
+      "name": "CRUD User via Gateway",
+      "item": [
+        {
+          "name": "1 - Lister les utilisateurs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{gatewayUrl}}/user/users",
+            "description": "Attendu : HTTP 200 et une liste JSON. Cette requete suffit pour le minimum demande par le TP pour User."
+          },
+          "response": []
+        },
+        {
+          "name": "2 - Creer un utilisateur TP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{gatewayUrl}}/user/users",
+            "description": "Attendu : HTTP 201. Copier l id de la reponse dans la variable de collection userId avant les requetes suivantes. Le profil etudiant est facultatif ; ses identifiants sont generes par la base.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"tp_user_{{$timestamp}}_{{$guid}}\",\n  \"email\": \"tp.{{$timestamp}}.{{$guid}}@example.test\",\n  \"prenom\": \"Ahmed\",\n  \"nom\": \"Atelier\",\n  \"role\": \"ETUDIANT\",\n  \"statut\": \"ACTIF\",\n  \"profil\": {\n    \"telephone\": \"+21612345678\",\n    \"numeroEtudiant\": \"TP-{{$timestamp}}\",\n    \"departement\": \"Informatique\",\n    \"niveau\": \"4eme annee\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "3 - Consulter l utilisateur TP",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{gatewayUrl}}/user/users/{{userId}}",
+            "description": "Renseigner userId avec l identifiant renvoye par POST. Attendu : HTTP 200 ; HTTP 404 si cet utilisateur n existe plus."
+          },
+          "response": []
+        },
+        {
+          "name": "4 - Modifier l utilisateur TP",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{gatewayUrl}}/user/users/{{userId}}",
+            "description": "Modifier uniquement l utilisateur cree a l etape 2. Attendu : HTTP 200, identifiant conserve. Le PUT remplace toutes les informations ; un profil absent ou null retire le profil existant.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"tp_user_modifie_{{$guid}}\",\n  \"email\": \"tp.mod.{{$timestamp}}.{{$guid}}@example.test\",\n  \"prenom\": \"Ahmed\",\n  \"nom\": \"Atelier modifie\",\n  \"role\": \"ETUDIANT\",\n  \"statut\": \"ACTIF\",\n  \"profil\": {\n    \"telephone\": \"+21623456789\",\n    \"numeroEtudiant\": \"TP-{{$timestamp}}\",\n    \"departement\": \"Informatique\",\n    \"niveau\": \"5eme annee\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "5 - Supprimer l utilisateur TP",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{gatewayUrl}}/user/users/{{userId}}",
+            "description": "Supprimer uniquement l utilisateur cree a l etape 2. Attendu : HTTP 204, sans corps. Ne pas utiliser l identifiant d un utilisateur existant avant l atelier."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Documentation et sante via Gateway",
+      "item": [
+        {
+          "name": "6 - Lire la description OpenAPI User",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{gatewayUrl}}/user/v3/api-docs",
+            "description": "Attendu : HTTP 200 et la description OpenAPI de User au format JSON. Cette URL alimente le portail Swagger unifie."
+          },
+          "response": []
+        },
+        {
+          "name": "7 - Lire la sante User",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{gatewayUrl}}/user/actuator/health",
+            "description": "Attendu lorsque MySQL, les tables et Eureka sont disponibles : HTTP 200 et status UP. Apres un demarrage, la synchronisation Eureka peut prendre quelques dizaines de secondes. Un composant DOWN peut donner HTTP 503."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
