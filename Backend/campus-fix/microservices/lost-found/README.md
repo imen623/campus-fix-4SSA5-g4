@@ -27,8 +27,9 @@ Microservice Spring Boot pour la gestion des **objets perdus et trouvés** sur l
 ### Ordre de démarrage recommandé
 
 1. **MySQL (XAMPP)** : Ouvrir le panneau de contrôle XAMPP et démarrer **MySQL** (port `3306`). La base `lostfound_db` est créée automatiquement au premier démarrage.
-2. **Eureka Server** : Démarrer le serveur de découverte Eureka sur le port `8761` (`http://localhost:8761/eureka`).
+2. **Eureka Server** : Démarrer le serveur de découverte Eureka (`Backend/campus-fix/microservices/eureka`) sur le port `8761` (`http://localhost:8761/eureka`).
 3. **Microservice `lost-found`** : Lancer ce microservice sur le port `8085`.
+4. **API Gateway** : Démarrer `Backend/campus-fix/microservices/Gateway` sur le port `8089` *(nécessite Java 21 pour Eureka & Gateway)*.
 
 ```bash
 # Depuis le répertoire lost-found/
@@ -63,7 +64,13 @@ java -jar target/lost-found-0.0.1-SNAPSHOT.jar --server.port=8095
 - **Info** : `http://localhost:8085/actuator/info`
 - **Metrics** : `http://localhost:8085/actuator/metrics`
 
-### Accéder à Swagger UI
+### Accès via API Gateway (port 8089)
+
+- **Route API directe** : `http://localhost:8089/api/lost-found/declarations` *(redirigé vers `/api/declarations`)*
+- **Route Swagger / préfixe service** : `http://localhost:8089/lost-found/api/declarations`
+- **Swagger UI unifié** : `http://localhost:8089/swagger-ui.html` *(sélectionner **Lost & Found**)*
+
+### Accéder à Swagger UI (direct)
 
 ```
 http://localhost:8085/swagger-ui.html

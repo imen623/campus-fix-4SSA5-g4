@@ -28,6 +28,7 @@ public class OpenApiConfig {
                                 .name("CampusFix Team")
                                 .email("contact@campusfix.tn")))
                 .servers(List.of(
+                        new Server().url("../").description("Accès direct ou via la Gateway"),
                         new Server().url("http://localhost:" + serverPort).description("Serveur Local Development")
                 ));
     }
