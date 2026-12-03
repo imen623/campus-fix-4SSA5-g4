@@ -26,7 +26,7 @@ public class OpenApiConfig {
                         .license(new License().name("Apache 2.0").url("https://springdoc.org")))
                 .servers(List.of(
                         new Server().url("http://localhost:8086").description("Serveur Local de Developpement"),
-                        new Server().url("http://localhost:8080/api/room-resource").description("Via Spring Cloud API Gateway")
+                        new Server().url("http://localhost:8089/room-resource").description("Via Spring Cloud API Gateway")
                 ));
     }
 }
