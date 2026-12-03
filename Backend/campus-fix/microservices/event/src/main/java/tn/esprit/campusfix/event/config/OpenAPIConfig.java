@@ -1,0 +1,26 @@
+package tn.esprit.campusfix.event.config;
+
+import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.info.Contact;
+import io.swagger.v3.oas.models.info.Info;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+/**
+ * Configuration de la documentation OpenAPI / Swagger du service Event.
+ */
+@Configuration
+public class OpenAPIConfig {
+
+    @Bean
+    public OpenAPI eventServiceOpenAPI() {
+        return new OpenAPI()
+                .info(new Info()
+                        .title("Event Service API")
+                        .description("API REST du microservice Event pour la plateforme universitaire Campus-Fix")
+                        .version("1.0.0")
+                        .contact(new Contact()
+                                .name("Campus-Fix Team")
+                                .email("contact@campusfix.tn")));
+    }
+}
