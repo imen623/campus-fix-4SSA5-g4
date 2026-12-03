@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tn.esprit.campusfix.event.client.ClubServiceValidator;
+import tn.esprit.campusfix.event.client.RoomResourceServiceValidator;
 import tn.esprit.campusfix.event.dto.EvenementRequest;
 import tn.esprit.campusfix.event.dto.EvenementResponse;
 import tn.esprit.campusfix.event.entity.Evenement;
@@ -29,13 +30,16 @@ public class EvenementService {
     private final EvenementRepository evenementRepository;
     private final EvenementMapper evenementMapper;
     private final ClubServiceValidator clubServiceValidator;
+    private final RoomResourceServiceValidator roomResourceServiceValidator;
 
     public EvenementService(EvenementRepository evenementRepository,
                             EvenementMapper evenementMapper,
-                            ClubServiceValidator clubServiceValidator) {
+                            ClubServiceValidator clubServiceValidator,
+                            RoomResourceServiceValidator roomResourceServiceValidator) {
         this.evenementRepository = evenementRepository;
         this.evenementMapper = evenementMapper;
         this.clubServiceValidator = clubServiceValidator;
+        this.roomResourceServiceValidator = roomResourceServiceValidator;
     }
 
     /**
@@ -51,6 +55,11 @@ public class EvenementService {
 
         Evenement evenement = evenementMapper.toEntity(request);
         Evenement saved = evenementRepository.save(evenement);
+
+        // Règle métier : réserver la salle via le Room & Resource Service (Feign).
+        // En cas de refus (409, 400) ou d'indisponibilité (503), l'exception annule la transaction.
+        roomResourceServiceValidator.reserverSalle(saved);
+
         log.info("Événement créé avec succès avec l'ID {}", saved.getId());
         return evenementMapper.toResponse(saved);
     }
@@ -157,6 +166,9 @@ public class EvenementService {
 
         evenement.setStatut(StatutEvenement.ANNULE);
         Evenement saved = evenementRepository.save(evenement);
+
+        // Libérer la salle réservée auprès du Room & Resource Service
+        roomResourceServiceValidator.annulerReservations(id);
         return evenementMapper.toResponse(saved);
     }
 }
