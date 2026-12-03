@@ -1,0 +1,156 @@
+{
+  "info": {
+    "_postman_id": "91b6b267-eac8-4cf0-a60e-fc5adeb7c605",
+    "name": "Campus Fix - Intervention - Postman Requests",
+    "description": "Requetes manuelles de la partie 4 du TP API Gateway pour le microservice Intervention. Demarrer MySQL, Eureka (8761), Intervention (8088), puis Gateway (8089). Importer cette collection dans Postman et ouvrir Services REST via Gateway. Envoyer au minimum 1 - Lister les interventions : resultat attendu HTTP 200, meme si la liste est vide. Toutes les requetes passent par Gateway ; gatewayUrl vaut http://localhost:8089. Les six listes permettent de parcourir les ressources du microservice sans creer ni modifier de donnees. Le deuxieme dossier permet de consulter OpenAPI et Actuator via la meme Gateway. Le portail Swagger commun se trouve a http://localhost:8089/swagger-ui/index.html : selectionner Intervention. Aucun script de test, assertion ou script de preparation n est inclus.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "gatewayUrl",
+      "value": "http://localhost:8089",
+      "type": "string",
+      "description": "Adresse de Gateway. Le prefixe /intervention est ajoute dans chaque requete."
+    }
+  ],
+  "item": [
+    {
+      "name": "Services REST via Gateway",
+      "item": [
+        {
+          "name": "1 - Lister les interventions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{gatewayUrl}}/intervention/api/interventions",
+            "description": "Requete GET minimale du rendu de la partie 4. Attendu : HTTP 200 et une liste JSON, eventuellement vide. La route Gateway retire /intervention et transmet /api/interventions au microservice."
+          },
+          "response": []
+        },
+        {
+          "name": "2 - Lister les inspections",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{gatewayUrl}}/intervention/api/inspections",
+            "description": "Attendu : HTTP 200 et la liste des inspections, eventuellement vide."
+          },
+          "response": []
+        },
+        {
+          "name": "3 - Lister les rapports",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{gatewayUrl}}/intervention/api/rapports",
+            "description": "Attendu : HTTP 200 et la liste des rapports d intervention, eventuellement vide."
+          },
+          "response": []
+        },
+        {
+          "name": "4 - Lister les elements",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{gatewayUrl}}/intervention/api/elements",
+            "description": "Attendu : HTTP 200 et la liste des elements, eventuellement vide."
+          },
+          "response": []
+        },
+        {
+          "name": "5 - Lister les codes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{gatewayUrl}}/intervention/api/codes",
+            "description": "Attendu : HTTP 200 et la liste des codes, eventuellement vide."
+          },
+          "response": []
+        },
+        {
+          "name": "6 - Lister les elements d inspection",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{gatewayUrl}}/intervention/api/elements-inspection",
+            "description": "Attendu : HTTP 200 et la liste des elements d inspection, eventuellement vide."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Documentation et sante via Gateway",
+      "item": [
+        {
+          "name": "7 - Lire la description OpenAPI Intervention",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{gatewayUrl}}/intervention/v3/api-docs",
+            "description": "Attendu : HTTP 200 et la description OpenAPI du microservice Intervention au format JSON. Cette URL alimente le choix Intervention du portail Swagger unifie Campus Fix."
+          },
+          "response": []
+        },
+        {
+          "name": "8 - Lire la sante Intervention",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{gatewayUrl}}/intervention/actuator/health",
+            "description": "Attendu lorsque MySQL et Eureka sont disponibles : HTTP 200 et status UP. Apres demarrage, attendre la synchronisation Eureka avant d envoyer la requete. Un composant DOWN peut produire HTTP 503."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

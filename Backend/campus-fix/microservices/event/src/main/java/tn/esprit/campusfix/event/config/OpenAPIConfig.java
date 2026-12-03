@@ -3,6 +3,8 @@ package tn.esprit.campusfix.event.config;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Contact;
 import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.servers.Server;
+import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -21,6 +23,9 @@ public class OpenAPIConfig {
                         .version("1.0.0")
                         .contact(new Contact()
                                 .name("Campus-Fix Team")
-                                .email("contact@campusfix.tn")));
+                                .email("contact@campusfix.tn")))
+                .servers(List.of(new Server()
+                        .url("../")
+                        .description("Acces direct ou via la Gateway")));
     }
 }
