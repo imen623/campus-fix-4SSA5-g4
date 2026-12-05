@@ -50,7 +50,7 @@ public class EvenementService {
      */
     public EvenementResponse creerEvenement(EvenementRequest request) {
         log.info("Création d'un événement pour le club ID {}", request.getClubId());
-        // Règle métier : vérifier que le club existe via le Club Service
+        // Règle métier : vérifier que le club existe dans event_db.
         clubServiceValidator.validerClubExiste(request.getClubId());
 
         Evenement evenement = evenementMapper.toEntity(request);

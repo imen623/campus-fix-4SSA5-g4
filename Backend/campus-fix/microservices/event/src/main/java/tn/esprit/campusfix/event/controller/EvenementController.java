@@ -50,7 +50,7 @@ public class EvenementController {
                     content = @Content(schema = @Schema(implementation = EvenementResponse.class))),
             @ApiResponse(responseCode = "400", description = "Données invalides ou club inexistant",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-            @ApiResponse(responseCode = "503", description = "Service Club indisponible",
+            @ApiResponse(responseCode = "503", description = "Service de reservation de salle indisponible",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
     public ResponseEntity<EvenementResponse> creerEvenement(@Valid @RequestBody EvenementRequest request) {
@@ -101,7 +101,7 @@ public class EvenementController {
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
             @ApiResponse(responseCode = "409", description = "Événement au statut TERMINE ou ANNULE non modifiable",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-            @ApiResponse(responseCode = "503", description = "Service Club indisponible",
+            @ApiResponse(responseCode = "503", description = "Service de reservation de salle indisponible",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
     public ResponseEntity<EvenementResponse> modifierEvenement(

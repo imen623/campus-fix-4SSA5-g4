@@ -15,6 +15,8 @@ import java.util.List;
 @Repository
 public interface EvenementRepository extends JpaRepository<Evenement, Long> {
 
+    boolean existsByClubId(Long clubId);
+
     /**
      * Recherche des événements avec des filtres optionnels par clubId et par statut.
      *
