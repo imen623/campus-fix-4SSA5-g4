@@ -4,6 +4,7 @@ import tn.esprit.campusfix.intervention.domain.*;
 import tn.esprit.campusfix.intervention.repository.*;
 import tn.esprit.campusfix.intervention.client.UserClient;
 import tn.esprit.campusfix.intervention.dto.TechnicienResponse;
+import tn.esprit.campusfix.intervention.event.InterventionStatutEvent;
 import feign.FeignException;
 import feign.RetryableException;
 import lombok.AllArgsConstructor;
@@ -11,11 +12,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.Instant;
+import java.util.UUID;
 
 @Service
 @AllArgsConstructor
@@ -26,6 +30,7 @@ public class InterventionServiceImpl implements InterventionService {
     private final InspectionRepository inspectionRepository;
     private final RapportInterventionRepository rapportRepository;
     private final UserClient userClient;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     public List<Intervention> retrieveAllInterventions() {
@@ -111,13 +116,16 @@ public class InterventionServiceImpl implements InterventionService {
         if (valeur.getStatut() == null) valeur.setStatut(StatutIntervention.PLANIFIEE);
         verifierDates(valeur);
 
-        return interventionRepository.save(valeur);
+        Intervention intervention = interventionRepository.save(valeur);
+        publierChangementStatut(null, intervention);
+        return intervention;
     }
 
     @Override
     @Transactional
     public Intervention modifyIntervention(Long id, Intervention valeur) {
         Intervention existant = retrieveIntervention(id);
+        StatutIntervention ancienStatut = existant.getStatut();
         existant.setDateMiseAJour(LocalDateTime.now());
         existant.setDatePlanifiee(valeur.getDatePlanifiee());
         existant.setDateDebut(valeur.getDateDebut());
@@ -129,7 +137,9 @@ public class InterventionServiceImpl implements InterventionService {
         existant.setDemandeurId(valeur.getDemandeurId());
         existant.setTechnicienAffecteId(valeur.getTechnicienAffecteId());
         verifierDates(existant);
-        return interventionRepository.save(existant);
+        Intervention intervention = interventionRepository.save(existant);
+        publierChangementStatut(ancienStatut, intervention);
+        return intervention;
     }
 
     @Override
@@ -155,14 +165,28 @@ public class InterventionServiceImpl implements InterventionService {
     }
 
     @Override
+    @Transactional
     public Intervention changerStatut(Long id, StatutIntervention statut) {
         if (statut == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Statut obligatoire");
         }
         Intervention existant = retrieveIntervention(id);
+        StatutIntervention ancienStatut = existant.getStatut();
         existant.setDateMiseAJour(LocalDateTime.now());
         existant.setStatut(statut);
-        return interventionRepository.save(existant);
+        Intervention intervention = interventionRepository.save(existant);
+        publierChangementStatut(ancienStatut, intervention);
+        return intervention;
+    }
+
+    private void publierChangementStatut(StatutIntervention ancienStatut, Intervention intervention) {
+        StatutIntervention nouveauStatut = intervention.getStatut();
+        if (ancienStatut == nouveauStatut || nouveauStatut == StatutIntervention.PLANIFIEE) {
+            return;
+        }
+        eventPublisher.publishEvent(new InterventionStatutEvent(
+                UUID.randomUUID().toString(), intervention.getId(), intervention.getSignalementId(),
+                ancienStatut, nouveauStatut, Instant.now()));
     }
 
 
