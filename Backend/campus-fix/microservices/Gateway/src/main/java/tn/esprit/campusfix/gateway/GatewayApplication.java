@@ -9,6 +9,7 @@ import org.springframework.web.servlet.function.ServerResponse;
 
 import static org.springframework.cloud.gateway.server.mvc.filter.BeforeFilterFunctions.rewritePath;
 import static org.springframework.cloud.gateway.server.mvc.filter.BeforeFilterFunctions.stripPrefix;
+import static tn.esprit.campusfix.gateway.filter.InterventionCircuitBreakerFilters.interventionCircuitBreaker;
 import static org.springframework.cloud.gateway.server.mvc.filter.LoadBalancerFilterFunctions.lb;
 import static org.springframework.cloud.gateway.server.mvc.handler.GatewayRouterFunctions.route;
 import static org.springframework.cloud.gateway.server.mvc.handler.HandlerFunctions.http;
@@ -28,6 +29,8 @@ public class GatewayApplication {
         return route("INTERVENTION")
                 .route(path("/intervention/**"), http())
                 .before(stripPrefix(1))
+                // Le circuit enveloppe aussi le load balancer : aucune instance Eureka => repli.
+                .filter(interventionCircuitBreaker())
                 .filter(lb("intervention"))
                 .build()
                 .and(route("USER")
