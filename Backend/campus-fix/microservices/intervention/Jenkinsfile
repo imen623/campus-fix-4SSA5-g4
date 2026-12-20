@@ -1,0 +1,54 @@
+pipeline {
+    agent any
+
+    options {
+        skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+        timeout(time: 20, unit: 'MINUTES')
+    }
+
+    environment {
+        JAVA_HOME = '/usr/lib/jvm/java-17-openjdk-amd64'
+        SONAR_HOST_URL = 'http://127.0.0.1:9000'
+        INTERVENTION_DIR = 'Backend/campus-fix/microservices/intervention'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Maven Verify') {
+            steps {
+                dir(env.INTERVENTION_DIR) {
+                    sh '''
+                        sh ./mvnw -B -ntp clean verify
+                    '''
+                }
+            }
+        }
+
+        stage('SonarQube') {
+            steps {
+                dir(env.INTERVENTION_DIR) {
+                    withCredentials([string(credentialsId: 'sonarqube-intervention-token', variable: 'SONAR_TOKEN')]) {
+                        sh '''
+                            sh ./mvnw -B -ntp org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=300
+                        '''
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts artifacts: "${env.INTERVENTION_DIR}/target/*.jar,${env.INTERVENTION_DIR}/target/site/jacoco/**,${env.INTERVENTION_DIR}/target/surefire-reports/*.xml",
+                allowEmptyArchive: true
+            junit testResults: "${env.INTERVENTION_DIR}/target/surefire-reports/TEST-*.xml",
+                allowEmptyResults: true
+        }
+    }
+}
