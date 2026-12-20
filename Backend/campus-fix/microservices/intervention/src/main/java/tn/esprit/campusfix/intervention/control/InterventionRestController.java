@@ -13,6 +13,10 @@ import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import tn.esprit.campusfix.intervention.service.TechnicienConnecteService;
 
 @RestController
 @RequestMapping("/api/interventions")
@@ -20,6 +24,7 @@ import java.util.List;
 @Tag(name = "Gestion Intervention", description = "Planification, suivi et affectation des interventions")
 public class InterventionRestController {
     private final InterventionService service;
+    private final TechnicienConnecteService technicienConnecteService;
 
     @Operation(summary = "Recuperer toutes les interventions")
     @GetMapping
@@ -54,7 +59,11 @@ public class InterventionRestController {
     @ApiResponse(responseCode = "201", description = "Intervention creee")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Intervention add(@RequestBody Intervention valeur) {
+    public Intervention add(@RequestBody Intervention valeur, @AuthenticationPrincipal Jwt jwt,
+            Authentication authentication) {
+        if (!estResponsable(authentication)) {
+            valeur.setTechnicienAffecteId(technicienConnecteService.verifierIdentite(valeur.getTechnicienAffecteId(), jwt));
+        }
         return service.addIntervention(valeur);
     }
 
@@ -92,6 +101,22 @@ public class InterventionRestController {
     @PatchMapping("/{id}/status")
     public Intervention changerStatut(@PathVariable Long id, @RequestParam StatutIntervention statut) {
         return service.changerStatut(id, statut);
+    }
+
+    @Operation(summary = "Prendre en charge une intervention avec le compte technicien connecte",
+            description = "technicienId est l'identifiant User dont keycloakId correspond au sub du jeton. "
+                    + "L'intervention passe a EN_COURS. Une affectation a un autre technicien est refusee.")
+    @PatchMapping("/{id}/prise-en-charge")
+    public Intervention prendreEnCharge(@PathVariable Long id, @RequestParam Long technicienId,
+            @AuthenticationPrincipal Jwt jwt) {
+        Long identite = technicienConnecteService.verifierIdentite(technicienId, jwt);
+        return service.prendreEnCharge(id, identite);
+    }
+
+    private boolean estResponsable(Authentication authentication) {
+        return authentication.getAuthorities().stream().anyMatch(authority ->
+                "ROLE_ADMIN".equals(authority.getAuthority())
+                        || "ROLE_RESPONSABLE_MAINTENANCE".equals(authority.getAuthority()));
     }
 
 }

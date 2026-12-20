@@ -6,6 +6,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import tn.esprit.campusfix.user.entities.Profil;
 import tn.esprit.campusfix.user.entities.Utilisateur;
 import tn.esprit.campusfix.user.exception.UserAlreadyExistsException;
@@ -32,6 +34,16 @@ public class UserServiceImpl implements IUserService {
         log.debug("Consultation de l'utilisateur id={}", id);
         return userRepository.findById(id)
                 .orElseThrow(() -> new UserNotFoundException(id));
+    }
+
+    @Override
+    public Utilisateur retrieveByKeycloakId(String keycloakId) {
+        if (keycloakId == null || keycloakId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Identifiant Keycloak absent du jeton");
+        }
+        return userRepository.findByKeycloakId(keycloakId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Aucun compte User lie au compte Keycloak connecte"));
     }
 
     @Override

@@ -20,6 +20,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.Objects;
 
 @Service
 @AllArgsConstructor
@@ -174,9 +175,41 @@ public class InterventionServiceImpl implements InterventionService {
         StatutIntervention ancienStatut = existant.getStatut();
         existant.setDateMiseAJour(LocalDateTime.now());
         existant.setStatut(statut);
+        verifierAffectation(existant);
         Intervention intervention = interventionRepository.save(existant);
         publierChangementStatut(ancienStatut, intervention);
         return intervention;
+    }
+
+    @Override
+    @Transactional
+    public Intervention prendreEnCharge(Long id, Long technicienId) {
+        if (technicienId == null || technicienId <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Technicien obligatoire et positif");
+        }
+        Intervention intervention = interventionRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Intervention introuvable"));
+        if (intervention.getTechnicienAffecteId() != null
+                && !Objects.equals(intervention.getTechnicienAffecteId(), technicienId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Intervention deja affectee a un autre technicien");
+        }
+        if (intervention.getStatut() == StatutIntervention.EN_COURS) {
+            return intervention;
+        }
+        if (intervention.getStatut() != StatutIntervention.PLANIFIEE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Seule une intervention planifiee peut etre prise en charge");
+        }
+        StatutIntervention ancienStatut = intervention.getStatut();
+        intervention.setTechnicienAffecteId(technicienId);
+        intervention.setStatut(StatutIntervention.EN_COURS);
+        if (intervention.getDateDebut() == null) {
+            intervention.setDateDebut(LocalDateTime.now(ZONE_TUNIS));
+        }
+        intervention.setDateMiseAJour(LocalDateTime.now(ZONE_TUNIS));
+        verifierDates(intervention);
+        Intervention saved = interventionRepository.save(intervention);
+        publierChangementStatut(ancienStatut, saved);
+        return saved;
     }
 
     private void publierChangementStatut(StatutIntervention ancienStatut, Intervention intervention) {
@@ -191,9 +224,19 @@ public class InterventionServiceImpl implements InterventionService {
 
 
     private void verifierDates(Intervention intervention) {
+        verifierAffectation(intervention);
         if (intervention.getDateDebut() != null && intervention.getDateFin() != null
                 && intervention.getDateFin().isBefore(intervention.getDateDebut())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La date de fin doit etre apres la date de debut");
+        }
+    }
+
+    private void verifierAffectation(Intervention intervention) {
+        if ((intervention.getStatut() == StatutIntervention.EN_COURS
+                || intervention.getStatut() == StatutIntervention.TERMINEE)
+                && intervention.getTechnicienAffecteId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Un technicien doit etre affecte avant de commencer ou terminer une intervention");
         }
     }
 

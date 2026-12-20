@@ -40,7 +40,8 @@ public class Intervention {
     @Column(nullable = false)
     private Long demandeurId;
 
-    @Column(nullable = false)
+    // Une intervention planifiee peut attendre sa prise en charge par un technicien.
+    @Column
     private Long technicienAffecteId;
 
     @Column(updatable = false)

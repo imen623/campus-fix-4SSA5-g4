@@ -11,7 +11,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -26,10 +28,16 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.cloud.client.discovery.simple.InstanceProperties;
 import org.springframework.cloud.client.discovery.simple.SimpleDiscoveryProperties;
+import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "eureka.client.enabled=false",
@@ -39,10 +47,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 })
 class InterventionCircuitBreakerTests {
 
+    private static final String TEST_TOKEN = "gateway-test-token";
+    private static final String INTERVENTION_PATH = "/intervention/api/interventions";
     private static final AtomicInteger BACKEND_STATUS = new AtomicInteger(200);
     private static final AtomicInteger BACKEND_CALLS = new AtomicInteger();
     private static final AtomicInteger BACKEND_DELAY_MS = new AtomicInteger();
     private static final AtomicReference<String> BACKEND_PATH = new AtomicReference<>();
+    private static final AtomicReference<String> BACKEND_AUTHORIZATION = new AtomicReference<>();
     private static final ExecutorService BACKEND_EXECUTOR = Executors.newCachedThreadPool();
     private static final HttpServer BACKEND = startBackend();
     private static final HttpClient CLIENT = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
@@ -56,6 +67,9 @@ class InterventionCircuitBreakerTests {
     @Autowired
     private SimpleDiscoveryProperties discoveryProperties;
 
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
+
     private List<InstanceProperties> interventionInstances;
 
     @DynamicPropertySource
@@ -66,6 +80,24 @@ class InterventionCircuitBreakerTests {
 
     @BeforeEach
     void resetBackendAndCircuit() {
+        // Le decodeur est simule : ces tests ne verifient pas la validation cryptographique des JWT.
+        Instant now = Instant.now();
+        Jwt acceptedJwt = Jwt.withTokenValue(TEST_TOKEN)
+                .header("typ", "JWT")
+                .subject("gateway-test-user")
+                .issuer("http://localhost:8180/realms/campus-fix")
+                .issuedAt(now.minusSeconds(60))
+                .expiresAt(now.plusSeconds(3600))
+                .audience(List.of("campusfix-api"))
+                .claim("scope", "openid profile")
+                .claim("realm_access", Map.of("roles", List.of("ETUDIANT")))
+                .build();
+        when(jwtDecoder.decode(anyString())).thenAnswer(invocation -> {
+            if (!TEST_TOKEN.equals(invocation.getArgument(0, String.class))) {
+                throw new BadJwtException("Token refuse par le decodeur de test");
+            }
+            return acceptedJwt;
+        });
         if (interventionInstances == null) {
             interventionInstances = discoveryProperties.getInstances().get("intervention");
         }
@@ -74,6 +106,7 @@ class InterventionCircuitBreakerTests {
         BACKEND_DELAY_MS.set(0);
         BACKEND_CALLS.set(0);
         BACKEND_PATH.set(null);
+        BACKEND_AUTHORIZATION.set(null);
         circuitBreaker().reset();
     }
 
@@ -90,7 +123,67 @@ class InterventionCircuitBreakerTests {
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).isEqualTo("[{\"id\":1}]");
         assertThat(BACKEND_PATH.get()).isEqualTo("/api/interventions");
+        assertThat(BACKEND_AUTHORIZATION.get()).isEqualTo("Bearer " + TEST_TOKEN);
         assertThat(circuitBreaker().getState()).isEqualTo(CircuitBreaker.State.CLOSED);
+    }
+
+    @Test
+    void rejectsMissingTokenBeforeCallingBackend() throws Exception {
+        HttpResponse<String> response = sendRequest("GET", INTERVENTION_PATH, null);
+
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(response.headers().firstValue("WWW-Authenticate")).hasValueSatisfying(
+                value -> assertThat(value).startsWith("Bearer"));
+        assertThat(BACKEND_CALLS.get()).isZero();
+    }
+
+    @Test
+    void rejectsInvalidTokenBeforeCallingBackend() throws Exception {
+        HttpResponse<String> response = sendRequest("GET", INTERVENTION_PATH, "invalid-test-token");
+
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(BACKEND_CALLS.get()).isZero();
+    }
+
+    @Test
+    void acceptsAuthenticatedPostWithoutCsrfToken() throws Exception {
+        HttpResponse<String> response = request("POST");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(BACKEND_CALLS.get()).isEqualTo(1);
+        assertThat(BACKEND_AUTHORIZATION.get()).isEqualTo("Bearer " + TEST_TOKEN);
+    }
+
+    @Test
+    void exposesHealthWithoutAuthentication() throws Exception {
+        HttpResponse<String> response = sendRequest("GET", "/actuator/health", null);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(BACKEND_CALLS.get()).isZero();
+    }
+
+    @Test
+    void protectsCircuitBreakerActuatorWithoutAuthentication() throws Exception {
+        HttpResponse<String> response = sendRequest("GET", "/actuator/circuitbreakers", null);
+
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(BACKEND_CALLS.get()).isZero();
+    }
+
+    @Test
+    void protectsDirectFallbackRequestsWithoutAuthentication() throws Exception {
+        HttpResponse<String> response = sendRequest("GET", "/fallback/intervention", null);
+
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(BACKEND_CALLS.get()).isZero();
+    }
+
+    @Test
+    void preservesNotFoundForAuthenticatedUnknownPath() throws Exception {
+        HttpResponse<String> response = get("/unknown-security-test-path");
+
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertThat(BACKEND_CALLS.get()).isZero();
     }
 
     @Test
@@ -198,17 +291,23 @@ class InterventionCircuitBreakerTests {
     }
 
     private HttpResponse<String> request(String method) throws Exception {
-        return CLIENT.send(HttpRequest.newBuilder(uri("/intervention/api/interventions"))
-                .timeout(Duration.ofSeconds(10))
-                .header("Content-Type", "application/json")
-                .method(method, "GET".equals(method)
-                        ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString("{}"))
-                .build(), HttpResponse.BodyHandlers.ofString());
+        return sendRequest(method, INTERVENTION_PATH, TEST_TOKEN);
     }
 
     private HttpResponse<String> get(String path) throws Exception {
-        return CLIENT.send(HttpRequest.newBuilder(uri(path)).timeout(Duration.ofSeconds(10)).GET().build(),
-                HttpResponse.BodyHandlers.ofString());
+        return sendRequest("GET", path, TEST_TOKEN);
+    }
+
+    private HttpResponse<String> sendRequest(String method, String path, String token) throws Exception {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri(path))
+                .timeout(Duration.ofSeconds(10))
+                .header("Content-Type", "application/json")
+                .method(method, "GET".equals(method)
+                        ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString("{}"));
+        if (token != null) {
+            builder.header("Authorization", "Bearer " + token);
+        }
+        return CLIENT.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private URI uri(String path) {
@@ -230,6 +329,7 @@ class InterventionCircuitBreakerTests {
             server.createContext("/", exchange -> {
                 BACKEND_CALLS.incrementAndGet();
                 BACKEND_PATH.set(exchange.getRequestURI().getPath());
+                BACKEND_AUTHORIZATION.set(exchange.getRequestHeaders().getFirst("Authorization"));
                 int status = BACKEND_STATUS.get();
                 int delay = BACKEND_DELAY_MS.get();
                 try (exchange) {

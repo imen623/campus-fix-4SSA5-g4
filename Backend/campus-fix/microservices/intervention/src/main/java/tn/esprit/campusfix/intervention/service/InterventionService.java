@@ -16,5 +16,6 @@ public interface InterventionService {
 List<Intervention> retrieveByTechnicien(Long technicienId);
 List<Intervention> retrieveBySignalement(Long signalementId);
 Intervention changerStatut(Long id, StatutIntervention statut);
+Intervention prendreEnCharge(Long id, Long technicienId);
 
 }
