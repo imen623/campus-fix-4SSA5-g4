@@ -8,7 +8,6 @@ public interface InterventionService {
     List<Intervention> retrieveAllInterventions();
     Intervention retrieveIntervention(Long id);
     TechnicienResponse retrieveTechnicien(Long interventionId);
-    void afficherAlertesEtRappels();
     Intervention addIntervention(Intervention valeur);
     Intervention modifyIntervention(Long id, Intervention valeur);
     void removeIntervention(Long id);

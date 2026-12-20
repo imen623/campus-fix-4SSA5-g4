@@ -11,6 +11,10 @@ import tn.esprit.campusfix.intervention.dto.TechnicienIdentityResponse;
 @FeignClient(name = "user", configuration = UserFeignConfiguration.class)
 public interface UserClient {
 
+    @GetMapping("/users/me")
+    TechnicienIdentityResponse retrieveCurrentUser(
+            @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization);
+
     @GetMapping("/users/{id}")
     TechnicienResponse retrieveUser(@PathVariable("id") Long id);
 

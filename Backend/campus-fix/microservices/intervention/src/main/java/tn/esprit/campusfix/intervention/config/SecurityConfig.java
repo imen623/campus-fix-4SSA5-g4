@@ -22,6 +22,8 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health", "/actuator/health/**",
                                 "/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").permitAll()
                         .requestMatchers("/actuator/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/interventions/mes-rappels").hasRole("TECHNICIEN")
+                        .requestMatchers(HttpMethod.HEAD, "/api/interventions/mes-rappels").hasRole("TECHNICIEN")
                         .requestMatchers(HttpMethod.GET, "/api/**")
                             .hasAnyRole("TECHNICIEN", "RESPONSABLE_MAINTENANCE", "ADMIN")
                         .requestMatchers(HttpMethod.HEAD, "/api/**")

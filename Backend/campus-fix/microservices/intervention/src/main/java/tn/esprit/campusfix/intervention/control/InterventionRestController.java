@@ -17,6 +17,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import tn.esprit.campusfix.intervention.service.TechnicienConnecteService;
+import tn.esprit.campusfix.intervention.service.RappelsInterventionService;
+import tn.esprit.campusfix.intervention.dto.RappelsTechnicienResponse;
 
 @RestController
 @RequestMapping("/api/interventions")
@@ -25,6 +27,19 @@ import tn.esprit.campusfix.intervention.service.TechnicienConnecteService;
 public class InterventionRestController {
     private final InterventionService service;
     private final TechnicienConnecteService technicienConnecteService;
+    private final RappelsInterventionService rappelsInterventionService;
+
+    @Operation(summary = "Consulter les rappels du technicien connecte",
+            description = "Interventions planifiees en retard ou a venir aujourd'hui, fuseau Africa/Tunis. "
+                    + "Le technicien est identifie par son jeton Keycloak et son compte User lie.")
+    @ApiResponse(responseCode = "200", description = "Rappels du technicien, listes vides si aucun rappel")
+    @ApiResponse(responseCode = "401", description = "Jeton absent ou invalide")
+    @ApiResponse(responseCode = "403", description = "Compte technicien non autorise, inactif ou non lie")
+    @ApiResponse(responseCode = "503", description = "Service User indisponible")
+    @GetMapping("/mes-rappels")
+    public RappelsTechnicienResponse mesRappels(@AuthenticationPrincipal Jwt jwt) {
+        return rappelsInterventionService.consulterMesRappels(jwt);
+    }
 
     @Operation(summary = "Recuperer toutes les interventions")
     @GetMapping

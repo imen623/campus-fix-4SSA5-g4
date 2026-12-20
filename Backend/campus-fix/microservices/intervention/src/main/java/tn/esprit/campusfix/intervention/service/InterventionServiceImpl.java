@@ -8,9 +8,7 @@ import tn.esprit.campusfix.intervention.event.InterventionStatutEvent;
 import feign.FeignException;
 import feign.RetryableException;
 import lombok.AllArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.web.server.ResponseStatusException;
@@ -24,7 +22,6 @@ import java.util.Objects;
 
 @Service
 @AllArgsConstructor
-@Slf4j
 public class InterventionServiceImpl implements InterventionService {
     private static final ZoneId ZONE_TUNIS = ZoneId.of("Africa/Tunis");
     private final InterventionRepository interventionRepository;
@@ -68,45 +65,6 @@ public class InterventionServiceImpl implements InterventionService {
                     "Erreur lors de la consultation du service User", exception);
         }
     }
-
-
-    
-    @Override
-    @Scheduled(cron = "0 0 0 * * *", zone = "Africa/Tunis")
-    // @Scheduled(fixedRate = 5000)
-    public void afficherAlertesEtRappels() {
-        LocalDateTime maintenant = LocalDateTime.now(ZONE_TUNIS);
-        LocalDateTime finJournee = maintenant.toLocalDate().plusDays(1).atStartOfDay();
-        List<Intervention> interventions = interventionRepository
-                .findByStatutAndDatePlanifieeBeforeOrderByDatePlanifieeAsc(
-                        StatutIntervention.PLANIFIEE, finJournee);
-
-        if (interventions.isEmpty()) {
-            log.info("[SCHEDULER] Aucune intervention en retard ou prevue aujourd'hui.");
-            return;
-        }
-
-        for (Intervention intervention : interventions) {
-            String contact = "id=" + intervention.getTechnicienAffecteId()
-                    + " (coordonnees indisponibles)";
-            try {
-                TechnicienResponse technicien = retrieveTechnicien(intervention.getId());
-                contact = technicien.prenom() + " " + technicien.nom() + " <" + technicien.email() + ">";
-            } catch (ResponseStatusException exception) {
-                log.warn("[SCHEDULER] Coordonnees du technicien {} indisponibles pour l'intervention {} : {}",
-                        intervention.getTechnicienAffecteId(), intervention.getId(), exception.getReason());
-            }
-
-            if (intervention.getDatePlanifiee().isBefore(maintenant)) {
-                log.warn("[ALERTE RETARD] Intervention {} | {} | Date planifiee : {} | Technicien : {}",
-                        intervention.getId(), intervention.getDescription(), intervention.getDatePlanifiee(), contact);
-            } else {
-                log.info("[RAPPEL DU JOUR] Intervention {} | {} | Date planifiee : {} | Technicien : {}",
-                        intervention.getId(), intervention.getDescription(), intervention.getDatePlanifiee(), contact);
-            }
-        }
-    }
-
     @Override
     @Transactional
     public Intervention addIntervention(Intervention valeur) {

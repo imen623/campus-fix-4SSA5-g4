@@ -13,8 +13,8 @@ import org.springframework.data.repository.query.Param;
 public interface InterventionRepository extends JpaRepository<Intervention, Long> {
     List<Intervention> findByTechnicienAffecteId(Long technicienId);
     List<Intervention> findBySignalementId(Long signalementId);
-    List<Intervention> findByStatutAndDatePlanifieeBeforeOrderByDatePlanifieeAsc(
-            StatutIntervention statut, LocalDateTime limite);
+    List<Intervention> findByTechnicienAffecteIdAndStatutAndDatePlanifieeBeforeOrderByDatePlanifieeAsc(
+            Long technicienId, StatutIntervention statut, LocalDateTime limite);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select intervention from Intervention intervention where intervention.id = :id")
