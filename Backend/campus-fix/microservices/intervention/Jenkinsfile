@@ -11,6 +11,7 @@ pipeline {
         JAVA_HOME = '/usr/lib/jvm/java-17-openjdk-amd64'
         SONAR_HOST_URL = 'http://127.0.0.1:9000'
         INTERVENTION_DIR = 'Backend/campus-fix/microservices/intervention'
+        DOCKER_DESKTOP_CLI = '/mnt/c/Users/hachi/AppData/Local/Programs/DockerDesktop/resources/bin/docker.exe'
     }
 
     stages {
@@ -38,6 +39,21 @@ pipeline {
                             sh ./mvnw -B -ntp org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=300
                         '''
                     }
+                }
+            }
+        }
+
+        stage('Docker Image') {
+            steps {
+                dir(env.INTERVENTION_DIR) {
+                    sh '''#!/usr/bin/env bash
+                        set -euo pipefail
+                        "$DOCKER_DESKTOP_CLI" --context desktop-linux info --format 'Docker engine: {{.Name}}'
+                        tar -cf - Dockerfile .dockerignore target/intervention-0.0.1-SNAPSHOT.jar |
+                            "$DOCKER_DESKTOP_CLI" --context desktop-linux build --progress=plain \\
+                                --tag "campusfix-intervention:${BUILD_NUMBER}" \\
+                                --tag campusfix-intervention:latest -
+                    '''
                 }
             }
         }
