@@ -1,6 +1,8 @@
 package tn.esprit.campusfix.intervention.control;
 
 import tn.esprit.campusfix.intervention.domain.Intervention;
+import tn.esprit.campusfix.intervention.dto.request.InterventionRequest;
+import tn.esprit.campusfix.intervention.mapper.RequestEntityMapper;
 import tn.esprit.campusfix.intervention.domain.StatutIntervention;
 import tn.esprit.campusfix.intervention.service.InterventionService;
 import tn.esprit.campusfix.intervention.dto.TechnicienResponse;
@@ -28,6 +30,7 @@ public class InterventionRestController {
     private final InterventionService service;
     private final TechnicienConnecteService technicienConnecteService;
     private final RappelsInterventionService rappelsInterventionService;
+    private final RequestEntityMapper requestEntityMapper;
 
     @Operation(summary = "Consulter les rappels du technicien connecte",
             description = "Interventions planifiees en retard ou a venir aujourd'hui, fuseau Africa/Tunis. "
@@ -74,8 +77,9 @@ public class InterventionRestController {
     @ApiResponse(responseCode = "201", description = "Intervention creee")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Intervention add(@RequestBody Intervention valeur, @AuthenticationPrincipal Jwt jwt,
+    public Intervention add(@RequestBody InterventionRequest requete, @AuthenticationPrincipal Jwt jwt,
             Authentication authentication) {
+        Intervention valeur = requestEntityMapper.toEntity(requete);
         if (!estResponsable(authentication)) {
             valeur.setTechnicienAffecteId(technicienConnecteService.verifierIdentite(valeur.getTechnicienAffecteId(), jwt));
         }
@@ -84,8 +88,8 @@ public class InterventionRestController {
 
     @Operation(summary = "Modifier une intervention")
     @PutMapping("/{id}")
-    public Intervention modify(@PathVariable Long id, @RequestBody Intervention valeur) {
-        return service.modifyIntervention(id, valeur);
+    public Intervention modify(@PathVariable Long id, @RequestBody InterventionRequest valeur) {
+        return service.modifyIntervention(id, requestEntityMapper.toEntity(valeur));
     }
 
     @Operation(summary = "Supprimer une intervention")

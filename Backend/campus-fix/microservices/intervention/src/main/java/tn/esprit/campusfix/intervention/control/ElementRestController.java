@@ -1,6 +1,8 @@
 package tn.esprit.campusfix.intervention.control;
 
 import tn.esprit.campusfix.intervention.domain.Element;
+import tn.esprit.campusfix.intervention.dto.request.ElementRequest;
+import tn.esprit.campusfix.intervention.mapper.RequestEntityMapper;
 
 import tn.esprit.campusfix.intervention.service.ElementService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -16,6 +18,7 @@ import java.util.List;
 @Tag(name = "Gestion Element")
 public class ElementRestController {
     private final ElementService service;
+    private final RequestEntityMapper requestEntityMapper;
 
     @Operation(description = "Recuperer tous les elements")
     @GetMapping
@@ -32,14 +35,14 @@ public class ElementRestController {
     @Operation(description = "Ajouter un Element")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Element add(@RequestBody Element valeur) {
-        return service.addElement(valeur);
+    public Element add(@RequestBody ElementRequest valeur) {
+        return service.addElement(requestEntityMapper.toEntity(valeur));
     }
 
     @Operation(description = "Modifier un Element")
     @PutMapping("/{id}")
-    public Element modify(@PathVariable Long id, @RequestBody Element valeur) {
-        return service.modifyElement(id, valeur);
+    public Element modify(@PathVariable Long id, @RequestBody ElementRequest valeur) {
+        return service.modifyElement(id, requestEntityMapper.toEntity(valeur));
     }
 
     @Operation(description = "Supprimer un Element")

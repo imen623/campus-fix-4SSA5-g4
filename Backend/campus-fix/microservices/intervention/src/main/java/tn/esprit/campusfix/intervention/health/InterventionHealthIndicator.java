@@ -19,9 +19,13 @@ import org.springframework.stereotype.Component;
 @Slf4j
 public class InterventionHealthIndicator implements HealthIndicator {
 
-    private static final List<String> TABLES = List.of(
-            "interventions", "inspections", "rapports_intervention",
-            "elements_inspection", "elements", "codes");
+    private static final List<TableCheck> TABLE_CHECKS = List.of(
+            new TableCheck("interventions", "SELECT 1 FROM interventions LIMIT 1"),
+            new TableCheck("inspections", "SELECT 1 FROM inspections LIMIT 1"),
+            new TableCheck("rapports_intervention", "SELECT 1 FROM rapports_intervention LIMIT 1"),
+            new TableCheck("elements_inspection", "SELECT 1 FROM elements_inspection LIMIT 1"),
+            new TableCheck("elements", "SELECT 1 FROM elements LIMIT 1"),
+            new TableCheck("codes", "SELECT 1 FROM codes LIMIT 1"));
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -32,17 +36,16 @@ public class InterventionHealthIndicator implements HealthIndicator {
             jdbcTemplate.execute((ConnectionCallback<Void>) connection -> {
                 try (Statement statement = connection.createStatement()) {
                     statement.setQueryTimeout(3);
-                    for (String table : TABLES) {
-                        // Les noms viennent de la liste fixe des tables du microservice.
-                        try (ResultSet ignored = statement.executeQuery("SELECT 1 FROM " + table + " LIMIT 1")) {
+                    for (TableCheck check : TABLE_CHECKS) {
+                        try (ResultSet ignored = statement.executeQuery(check.sql())) {
                             // Une table vide reste saine ; aucune donnee metier n'est lue.
-                            tables.put(table, "accessible");
+                            tables.put(check.tableName(), "accessible");
                         }
                     }
                 }
                 return null;
             });
-            log.debug("Controle d'acces aux {} tables d'intervention reussi", TABLES.size());
+            log.debug("Controle d'acces aux {} tables d'intervention reussi", TABLE_CHECKS.size());
             return Health.up().withDetail("tables", tables).build();
         } catch (DataAccessException exception) {
             log.debug("Echec du controle des tables d'intervention", exception);
@@ -50,5 +53,8 @@ public class InterventionHealthIndicator implements HealthIndicator {
                     .withDetail("message", "Une ou plusieurs tables du microservice intervention sont inaccessibles")
                     .build();
         }
+    }
+
+    private record TableCheck(String tableName, String sql) {
     }
 }
