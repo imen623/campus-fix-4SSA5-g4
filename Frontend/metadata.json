@@ -1,0 +1,6 @@
+{
+  "name": "Campus Fix",
+  "description": "Plateforme unifiée de gestion des services d'un campus universitaire : maintenance, interventions, salles et équipements, clubs et événements, formations, et objets perdus et trouvés.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
