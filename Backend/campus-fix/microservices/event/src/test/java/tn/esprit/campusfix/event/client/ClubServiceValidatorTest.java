@@ -1,18 +1,17 @@
 package tn.esprit.campusfix.event.client;
 
-import feign.FeignException;
-import feign.Request;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import tn.esprit.campusfix.event.client.dto.ClubDTO;
+import tn.esprit.campusfix.event.entity.Club;
 import tn.esprit.campusfix.event.exception.BadRequestException;
-import tn.esprit.campusfix.event.exception.ServiceUnavailableException;
+import tn.esprit.campusfix.event.repository.ClubRepository;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Collections;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -22,47 +21,47 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Tests unitaires pour ClubServiceValidator (gestion 400/503 et mode dev).
+ * Tests unitaires pour ClubServiceValidator (validation locale via ClubRepository).
  */
 @ExtendWith(MockitoExtension.class)
 class ClubServiceValidatorTest {
 
     @Mock
-    private ClubClient clubClient;
+    private ClubRepository clubRepository;
+
+    @InjectMocks
+    private ClubServiceValidator clubServiceValidator;
 
     @Test
-    @DisplayName("Doit ignorer l'appel Feign quand clubValidationEnabled=false (profil dev)")
-    void validerClubExiste_ModeDevDesactive_RetourneClubFactice() {
-        ClubServiceValidator validator = new ClubServiceValidator(clubClient, false);
+    @DisplayName("Doit retourner le ClubDTO si le club existe dans la base locale")
+    void validerClubExiste_ClubExistant_RetourneClubDTO() {
+        Club club = new Club("Club Robotique", "Description robotique");
+        when(clubRepository.findById(1L)).thenReturn(Optional.of(club));
 
-        ClubDTO result = validator.validerClubExiste(1L);
+        ClubDTO result = clubServiceValidator.validerClubExiste(1L);
 
         assertNotNull(result);
-        assertEquals(1L, result.getId());
-        verify(clubClient, never()).getClubById(1L);
+        assertEquals("Club Robotique", result.getNom());
+        assertEquals("Description robotique", result.getDescription());
+        verify(clubRepository).findById(1L);
     }
 
     @Test
-    @DisplayName("Doit lever BadRequestException (400) si le Club Service retourne 404")
-    void validerClubExiste_ClubIntrouvable_DoitLeverBadRequestException() {
-        ClubServiceValidator validator = new ClubServiceValidator(clubClient, true);
-        Request dummyRequest = Request.create(Request.HttpMethod.GET, "/api/clubs/99",
-                Collections.emptyMap(), null, StandardCharsets.UTF_8, null);
-        when(clubClient.getClubById(99L))
-                .thenThrow(new FeignException.NotFound("Not Found", dummyRequest, null, null));
+    @DisplayName("Doit lever BadRequestException (400) si le club n'existe pas dans la base locale")
+    void validerClubExiste_ClubInexistant_DoitLeverBadRequestException() {
+        when(clubRepository.findById(99L)).thenReturn(Optional.empty());
 
-        assertThrows(BadRequestException.class, () -> validator.validerClubExiste(99L));
+        BadRequestException exception = assertThrows(BadRequestException.class,
+                () -> clubServiceValidator.validerClubExiste(99L));
+
+        assertEquals("Le club spécifié avec l'identifiant 99 n'existe pas.", exception.getMessage());
+        verify(clubRepository).findById(99L);
     }
 
     @Test
-    @DisplayName("Doit lever ServiceUnavailableException (503) si le Club Service est indisponible")
-    void validerClubExiste_ServiceIndisponible_DoitLeverServiceUnavailableException() {
-        ClubServiceValidator validator = new ClubServiceValidator(clubClient, true);
-        Request dummyRequest = Request.create(Request.HttpMethod.GET, "/api/clubs/1",
-                Collections.emptyMap(), null, StandardCharsets.UTF_8, null);
-        when(clubClient.getClubById(1L))
-                .thenThrow(new FeignException.ServiceUnavailable("Service Unavailable", dummyRequest, null, null));
-
-        assertThrows(ServiceUnavailableException.class, () -> validator.validerClubExiste(1L));
+    @DisplayName("Doit lever BadRequestException (400) si clubId est nul")
+    void validerClubExiste_ClubIdNull_DoitLeverBadRequestException() {
+        assertThrows(BadRequestException.class, () -> clubServiceValidator.validerClubExiste(null));
+        verify(clubRepository, never()).findById(null);
     }
 }

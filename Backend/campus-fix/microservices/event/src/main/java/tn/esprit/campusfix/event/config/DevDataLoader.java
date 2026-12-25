@@ -5,15 +5,17 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
+import tn.esprit.campusfix.event.entity.Club;
 import tn.esprit.campusfix.event.entity.Evenement;
 import tn.esprit.campusfix.event.entity.StatutEvenement;
+import tn.esprit.campusfix.event.repository.ClubRepository;
 import tn.esprit.campusfix.event.repository.EvenementRepository;
 
 import java.time.LocalDateTime;
 
 /**
  * Initialiseur de données de test exécuté au démarrage uniquement sous le profil 'dev'.
- * Insère 3 événements d'exemple si aucun événement n'est présent en base.
+ * Insère 3 clubs et 3 événements d'exemple si leurs tables respectives sont vides.
  */
 @Component
 @Profile("dev")
@@ -22,13 +24,36 @@ public class DevDataLoader implements CommandLineRunner {
     private static final Logger log = LoggerFactory.getLogger(DevDataLoader.class);
 
     private final EvenementRepository evenementRepository;
+    private final ClubRepository clubRepository;
 
-    public DevDataLoader(EvenementRepository evenementRepository) {
+    public DevDataLoader(EvenementRepository evenementRepository, ClubRepository clubRepository) {
         this.evenementRepository = evenementRepository;
+        this.clubRepository = clubRepository;
     }
 
     @Override
     public void run(String... args) {
+        if (clubRepository.count() == 0) {
+            log.info("Chargement des clubs de test pour le profil dev...");
+
+            clubRepository.save(new Club(
+                    "Club Robotique & IA",
+                    "Club étudiant dédié à la robotique, à l'intelligence artificielle et aux hackathons."
+            ));
+            clubRepository.save(new Club(
+                    "Club Cloud & Cybersécurité",
+                    "Club axé sur le cloud computing, DevOps et la sécurité des systèmes."
+            ));
+            clubRepository.save(new Club(
+                    "Club Développement Web & Mobile",
+                    "Club d'entraide et de projets collaboratifs en génie logiciel."
+            ));
+
+            log.info("3 clubs de test insérés avec succès en base de données.");
+        } else {
+            log.info("La table club contient déjà des données, saut de l'initialisation des clubs.");
+        }
+
         if (evenementRepository.count() == 0) {
             log.info("Chargement des données de test pour le profil dev...");
 
