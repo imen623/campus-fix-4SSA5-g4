@@ -121,6 +121,19 @@ describe('secured Gateway API client', () => {
     },
   );
 
+  it('routes training-workshop API calls through the Gateway prefix with the session JWT', async () => {
+    const page = { content: [{ id: 1, titre: 'Spring Cloud' }], totalElements: 1, totalPages: 1, number: 0, size: 10 };
+    fetchMock.mockResolvedValue(new Response(JSON.stringify(page), { status: 200 }));
+
+    await expect(client.apiRequest('/training-workshop/api/formations?page=0&size=10')).resolves.toEqual(page);
+
+    expect(token).toHaveBeenCalledOnce();
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(url).toBe('/backend/training-workshop/api/formations?page=0&size=10');
+    expect(new Headers(options?.headers).get('Authorization')).toBe('Bearer session-access-token');
+    expect(options?.credentials).toBe('same-origin');
+  });
+
   it('sends no request when the session cannot supply a valid token', async () => {
     const expiredSession = new Error('Votre session a expiré. Reconnectez-vous.');
     token.mockRejectedValueOnce(expiredSession);
