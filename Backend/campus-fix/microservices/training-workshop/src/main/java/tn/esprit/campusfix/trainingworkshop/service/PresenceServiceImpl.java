@@ -58,11 +58,15 @@ public class PresenceServiceImpl implements IPresenceService {
     }
 
     @Override
+    public PresenceResponse getPresenceById(Long id) {
+        return PresenceResponse.fromEntity(findPresenceOrThrow(id));
+    }
+
+    @Override
     @Transactional
     public PresenceResponse updatePresence(Long id, PresenceUpdateRequest request) {
         log.debug("Modification de la presence id={}", id);
-        Presence presence = presenceRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Presence introuvable avec l'identifiant " + id));
+        Presence presence = findPresenceOrThrow(id);
 
         Inscription inscription = presence.getInscription();
         LocalDate targetDate = request.getDateSeance() != null ? request.getDateSeance() : presence.getDateSeance();
@@ -79,6 +83,14 @@ public class PresenceServiceImpl implements IPresenceService {
         presence.setStatut(request.getStatut());
         presence.setRemarque(trimToNull(request.getRemarque()));
         return PresenceResponse.fromEntity(presenceRepository.save(presence));
+    }
+
+    @Override
+    @Transactional
+    public void deletePresence(Long id) {
+        log.debug("Suppression de la presence id={}", id);
+        Presence presence = findPresenceOrThrow(id);
+        presenceRepository.delete(presence);
     }
 
     @Override
@@ -101,6 +113,11 @@ public class PresenceServiceImpl implements IPresenceService {
                 .stream()
                 .map(PresenceResponse::fromEntity)
                 .toList();
+    }
+
+    private Presence findPresenceOrThrow(Long id) {
+        return presenceRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Presence introuvable avec l'identifiant " + id));
     }
 
     private void validateInscriptionAndDate(Inscription inscription, LocalDate dateSeance) {

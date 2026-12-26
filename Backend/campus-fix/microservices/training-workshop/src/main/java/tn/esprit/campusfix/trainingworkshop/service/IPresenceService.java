@@ -9,7 +9,11 @@ public interface IPresenceService {
 
     PresenceResponse createPresence(PresenceRequest request);
 
+    PresenceResponse getPresenceById(Long id);
+
     PresenceResponse updatePresence(Long id, PresenceUpdateRequest request);
+
+    void deletePresence(Long id);
 
     List<PresenceResponse> getPresencesBySession(Long sessionId);
 
