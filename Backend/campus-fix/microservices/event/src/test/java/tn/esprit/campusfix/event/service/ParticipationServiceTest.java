@@ -65,7 +65,6 @@ class ParticipationServiceTest {
                 "Description test",
                 now.plusDays(1),
                 now.plusDays(2),
-                10L,
                 101L,
                 5L,
                 2, // Capacité maximale de 2 places
@@ -78,7 +77,6 @@ class ParticipationServiceTest {
                 "Description test",
                 now.plusDays(1),
                 now.plusDays(2),
-                10L,
                 101L,
                 5L,
                 10,

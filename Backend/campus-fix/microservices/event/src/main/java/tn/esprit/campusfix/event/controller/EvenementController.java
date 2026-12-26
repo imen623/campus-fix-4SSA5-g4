@@ -44,11 +44,11 @@ public class EvenementController {
     }
 
     @PostMapping
-    @Operation(summary = "Créer un événement", description = "Crée un nouvel événement au statut BROUILLON après validation du club")
+    @Operation(summary = "Créer un événement", description = "Crée un nouvel événement au statut BROUILLON et réserve la salle associée")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Événement créé avec succès",
                     content = @Content(schema = @Schema(implementation = EvenementResponse.class))),
-            @ApiResponse(responseCode = "400", description = "Données invalides ou club inexistant",
+            @ApiResponse(responseCode = "400", description = "Données invalides ou salle introuvable",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
             @ApiResponse(responseCode = "503", description = "Service de reservation de salle indisponible",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
@@ -63,16 +63,14 @@ public class EvenementController {
     }
 
     @GetMapping
-    @Operation(summary = "Lister les événements", description = "Récupère la liste des événements avec filtres optionnels par club et statut")
+    @Operation(summary = "Lister les événements", description = "Récupère la liste des événements avec un filtre optionnel par statut")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Liste des événements récupérée avec succès")
     })
     public ResponseEntity<List<EvenementResponse>> listerEvenements(
-            @Parameter(description = "Identifiant du club pour filtrer")
-            @RequestParam(required = false) Long clubId,
             @Parameter(description = "Statut de l'événement pour filtrer")
             @RequestParam(required = false) StatutEvenement statut) {
-        List<EvenementResponse> events = evenementService.listerEvenements(clubId, statut);
+        List<EvenementResponse> events = evenementService.listerEvenements(statut);
         return ResponseEntity.ok(events);
     }
 
@@ -95,7 +93,7 @@ public class EvenementController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Événement modifié avec succès",
                     content = @Content(schema = @Schema(implementation = EvenementResponse.class))),
-            @ApiResponse(responseCode = "400", description = "Données de modification invalides ou club inexistant",
+            @ApiResponse(responseCode = "400", description = "Données de modification invalides",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
             @ApiResponse(responseCode = "404", description = "Événement introuvable",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
