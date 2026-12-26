@@ -69,6 +69,12 @@ public class SessionServiceImpl implements ISessionService {
         Session session = findSessionOrThrow(id);
         Formation formation = findFormationOrThrow(request.getFormationId());
         validateSessionDatesAndCapacity(request);
+        if (request.getCapaciteMax() < session.getNbInscrits()) {
+            throw new BusinessValidationException(
+                    "La capacite maximale (" + request.getCapaciteMax()
+                            + ") ne peut pas etre inferieure au nombre d'inscrits confirmes ("
+                            + session.getNbInscrits() + ")");
+        }
 
         applyRequest(request, formation, session, session.getStatut());
         return SessionResponse.fromEntity(sessionRepository.save(session));
@@ -152,6 +158,11 @@ public class SessionServiceImpl implements ISessionService {
         if (request.getDateFin().isBefore(request.getDateDebut())) {
             throw new BusinessValidationException(
                     "La date de fin doit etre superieure ou egale a la date de debut");
+        }
+        if (request.getDateDebut().equals(request.getDateFin())
+                && !request.getHeureFin().isAfter(request.getHeureDebut())) {
+            throw new BusinessValidationException(
+                    "L'heure de fin doit etre strictement superieure a l'heure de debut pour une session sur une meme journee");
         }
         if (request.getCapaciteMax() == null || request.getCapaciteMax() <= 0) {
             throw new BusinessValidationException("La capacite maximale doit etre strictement positive");

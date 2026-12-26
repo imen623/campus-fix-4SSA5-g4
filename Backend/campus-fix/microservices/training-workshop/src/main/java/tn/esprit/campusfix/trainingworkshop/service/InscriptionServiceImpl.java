@@ -17,6 +17,7 @@ import tn.esprit.campusfix.trainingworkshop.entities.StatutSession;
 import tn.esprit.campusfix.trainingworkshop.exception.BusinessValidationException;
 import tn.esprit.campusfix.trainingworkshop.exception.ConflictException;
 import tn.esprit.campusfix.trainingworkshop.exception.ResourceNotFoundException;
+import tn.esprit.campusfix.trainingworkshop.messaging.TrainingEventProducer;
 import tn.esprit.campusfix.trainingworkshop.repository.InscriptionRepository;
 import tn.esprit.campusfix.trainingworkshop.repository.SessionRepository;
 
@@ -29,6 +30,7 @@ public class InscriptionServiceImpl implements IInscriptionService {
     private final InscriptionRepository inscriptionRepository;
     private final SessionRepository sessionRepository;
     private final IntegrationService integrationService;
+    private final TrainingEventProducer trainingEventProducer;
 
     @Override
     @Transactional
@@ -71,7 +73,11 @@ public class InscriptionServiceImpl implements IInscriptionService {
         }
 
         sessionRepository.save(session);
-        return InscriptionResponse.fromEntity(inscriptionRepository.save(inscription));
+        Inscription saved = inscriptionRepository.save(inscription);
+        if (trainingEventProducer != null) {
+            trainingEventProducer.publishInscriptionCreated(saved);
+        }
+        return InscriptionResponse.fromEntity(saved);
     }
 
     @Override
@@ -91,6 +97,9 @@ public class InscriptionServiceImpl implements IInscriptionService {
         boolean wasConfirmed = inscription.getStatut() == StatutInscription.CONFIRMEE;
         inscription.setStatut(StatutInscription.ANNULEE);
         inscriptionRepository.save(inscription);
+        if (trainingEventProducer != null) {
+            trainingEventProducer.publishInscriptionCancelled(inscription);
+        }
 
         if (wasConfirmed) {
             Session session = inscription.getSession();
@@ -102,6 +111,9 @@ public class InscriptionServiceImpl implements IInscriptionService {
                 Inscription promoted = oldestWaiting.get();
                 promoted.setStatut(StatutInscription.CONFIRMEE);
                 inscriptionRepository.save(promoted);
+                if (trainingEventProducer != null) {
+                    trainingEventProducer.publishInscriptionPromoted(promoted);
+                }
                 log.info("Inscription id={} promue depuis la liste d'attente vers CONFIRMEE", promoted.getId());
             } else {
                 session.setNbInscrits(Math.max(0, session.getNbInscrits() - 1));

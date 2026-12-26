@@ -53,7 +53,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
             "url": "{{gateway}}/training/api/formations?page=0&size=10",
             "description": "Liste paginee des formations via la Gateway."
           }
@@ -75,7 +80,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
             "url": "{{gateway}}/training/api/formations/1",
             "description": "Consulte la formation id=1."
           }
@@ -97,7 +107,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
             "url": "{{gateway}}/training/api/formations/99999",
             "description": "Verifie le retour 404 Not Found pour une formation inexistante."
           }
@@ -122,8 +137,14 @@
           "request": {
             "method": "POST",
             "header": [
-              {"key": "Content-Type", "value": "application/json"},
-              {"key": "Accept", "value": "application/json"}
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -151,8 +172,14 @@
           "request": {
             "method": "PUT",
             "header": [
-              {"key": "Content-Type", "value": "application/json"},
-              {"key": "Accept", "value": "application/json"}
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -226,7 +253,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
             "url": "{{gateway}}/training/api/sessions",
             "description": "Liste toutes les sessions via la Gateway."
           }
@@ -248,7 +280,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
             "url": "{{gateway}}/training/api/sessions/1",
             "description": "Consulte les details de la session id=1."
           }
@@ -273,8 +310,14 @@
           "request": {
             "method": "POST",
             "header": [
-              {"key": "Content-Type", "value": "application/json"},
-              {"key": "Accept", "value": "application/json"}
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -302,8 +345,14 @@
           "request": {
             "method": "PATCH",
             "header": [
-              {"key": "Content-Type", "value": "application/json"},
-              {"key": "Accept", "value": "application/json"}
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -330,7 +379,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
             "url": "{{gateway}}/training/api/formations/1/sessions",
             "description": "Liste les sessions de la formation id=1."
           }
@@ -360,8 +414,14 @@
           "request": {
             "method": "POST",
             "header": [
-              {"key": "Content-Type", "value": "application/json"},
-              {"key": "Accept", "value": "application/json"}
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -389,8 +449,14 @@
           "request": {
             "method": "POST",
             "header": [
-              {"key": "Content-Type", "value": "application/json"},
-              {"key": "Accept", "value": "application/json"}
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -417,7 +483,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
             "url": "{{gateway}}/training/api/inscriptions/{{inscriptionId}}",
             "description": "Consulte une inscription par son id."
           }
@@ -439,7 +510,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
             "url": "{{gateway}}/training/api/sessions/{{sessionId}}/inscriptions",
             "description": "Liste les inscriptions de la session."
           }
@@ -461,7 +537,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
             "url": "{{gateway}}/training/api/users/50/inscriptions",
             "description": "Liste les inscriptions de l'utilisateur 50."
           }
@@ -496,6 +577,15 @@
           "name": "POST Enregistrer une presence",
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.variables.set('todayDate', new Date().toISOString().slice(0, 10));"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "exec": [
@@ -512,15 +602,48 @@
           "request": {
             "method": "POST",
             "header": [
-              {"key": "Content-Type", "value": "application/json"},
-              {"key": "Accept", "value": "application/json"}
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"inscriptionId\": 1,\n  \"dateSeance\": \"2026-12-02\",\n  \"statut\": \"PRESENT\",\n  \"remarque\": \"Participation active\"\n}"
+              "raw": "{\n  \"inscriptionId\": 1,\n  \"dateSeance\": \"{{todayDate}}\",\n  \"statut\": \"PRESENT\",\n  \"remarque\": \"Participation active\"\n}"
             },
             "url": "{{gateway}}/training/api/presences",
             "description": "Enregistre une presence pour l'inscription seedee id=1 (session 1 commence aujourdhui)."
+          }
+        },
+        {
+          "name": "GET Presence par id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/training/api/presences/{{presenceId}}",
+            "description": "Consulte une presence par son id."
           }
         },
         {
@@ -541,8 +664,14 @@
           "request": {
             "method": "PUT",
             "header": [
-              {"key": "Content-Type", "value": "application/json"},
-              {"key": "Accept", "value": "application/json"}
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -569,7 +698,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
             "url": "{{gateway}}/training/api/sessions/1/presences",
             "description": "Liste les presences de la session id=1."
           }
@@ -596,9 +730,35 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
             "url": "{{gateway}}/training/api/sessions/1/stats",
             "description": "Calcule le taux de remplissage et le taux de presence de la session id=1."
+          }
+        },
+        {
+          "name": "DELETE Supprimer une presence",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 204', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": "{{gateway}}/training/api/presences/{{presenceId}}",
+            "description": "Supprime la presence creee pour tester le CRUD complet."
           }
         }
       ]
