@@ -11,7 +11,7 @@ export type ApiOptions = Omit<RequestInit, 'body'> & { body?: unknown };
 const baseUrl = (import.meta.env.VITE_API_BASE_URL || '/backend').replace(/\/$/, '');
 
 function apiUrl(path: string): string {
-  if (!/^\/(intervention|user|greencampus)\//.test(path)) {
+  if (!/^\/(intervention|user|greencampus|training-workshop)\//.test(path)) {
     throw new Error('Chemin de service non autorisé.');
   }
   return baseUrl + path;
