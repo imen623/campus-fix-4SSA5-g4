@@ -1,0 +1,607 @@
+{
+  "info": {
+    "_postman_id": "a7f3c8b0-8c1e-4d5e-9a21-202612020001",
+    "name": "Atelier API Gateway - Training Workshop",
+    "description": "Collection Postman pour tester le microservice training-workshop via l'API Gateway (http://localhost:8089/training/api/...). Ordre de demarrage: MySQL XAMPP -> eureka -> training-workshop -> Gateway.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "gateway",
+      "value": "http://localhost:8089",
+      "type": "string"
+    },
+    {
+      "key": "formationId",
+      "value": "4",
+      "type": "string"
+    },
+    {
+      "key": "sessionId",
+      "value": "5",
+      "type": "string"
+    },
+    {
+      "key": "inscriptionId",
+      "value": "5",
+      "type": "string"
+    },
+    {
+      "key": "presenceId",
+      "value": "1",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Formations",
+      "item": [
+        {
+          "name": "GET Lister les formations",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": "{{gateway}}/training/api/formations?page=0&size=10",
+            "description": "Liste paginee des formations via la Gateway."
+          }
+        },
+        {
+          "name": "GET Formation par id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": "{{gateway}}/training/api/formations/1",
+            "description": "Consulte la formation id=1."
+          }
+        },
+        {
+          "name": "GET Formation inexistante (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 404', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": "{{gateway}}/training/api/formations/99999",
+            "description": "Verifie le retour 404 Not Found pour une formation inexistante."
+          }
+        },
+        {
+          "name": "POST Creer une formation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "if (body && body.id) { pm.collectionVariables.set('formationId', body.id); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Accept", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"titre\": \"Kubernetes & Cloud Native\",\n  \"description\": \"Deploiement de microservices Spring Boot sur Kubernetes\",\n  \"categorie\": \"OUTILS\",\n  \"niveau\": \"INTERMEDIAIRE\",\n  \"dureeHeures\": 14,\n  \"statut\": \"ACTIVE\"\n}"
+            },
+            "url": "{{gateway}}/training/api/formations",
+            "description": "Cree une nouvelle formation et enregistre son id dans formationId."
+          }
+        },
+        {
+          "name": "PUT Modifier une formation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Accept", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"titre\": \"Kubernetes & Cloud Native (Maj)\",\n  \"description\": \"Programme mis a jour\",\n  \"categorie\": \"OUTILS\",\n  \"niveau\": \"AVANCE\",\n  \"dureeHeures\": 18,\n  \"statut\": \"ACTIVE\"\n}"
+            },
+            "url": "{{gateway}}/training/api/formations/{{formationId}}",
+            "description": "Met a jour la formation creee."
+          }
+        },
+        {
+          "name": "DELETE Formation avec sessions (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 409', function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": "{{gateway}}/training/api/formations/1",
+            "description": "Verifie qu'une formation possedant des sessions retourne 409 Conflict."
+          }
+        },
+        {
+          "name": "DELETE Formation sans session",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 204', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": "{{gateway}}/training/api/formations/{{formationId}}",
+            "description": "Supprime la formation creee precedemment (sans sessions)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Sessions",
+      "item": [
+        {
+          "name": "GET Lister toutes les sessions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": "{{gateway}}/training/api/sessions",
+            "description": "Liste toutes les sessions via la Gateway."
+          }
+        },
+        {
+          "name": "GET Session par id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": "{{gateway}}/training/api/sessions/1",
+            "description": "Consulte les details de la session id=1."
+          }
+        },
+        {
+          "name": "POST Creer une session",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "if (body && body.id) { pm.collectionVariables.set('sessionId', body.id); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Accept", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"formationId\": 1,\n  \"dateDebut\": \"2026-12-15\",\n  \"dateFin\": \"2026-12-17\",\n  \"heureDebut\": \"09:00:00\",\n  \"heureFin\": \"12:30:00\",\n  \"formateurId\": 10,\n  \"formateurNom\": \"Amira Mansouri\",\n  \"salleId\": 101,\n  \"eventId\": null,\n  \"mode\": \"PRESENTIEL\",\n  \"capaciteMax\": 5,\n  \"statut\": \"PLANIFIEE\"\n}"
+            },
+            "url": "{{gateway}}/training/api/sessions",
+            "description": "Cree une session pour la formation id=1 et enregistre son id dans sessionId."
+          }
+        },
+        {
+          "name": "PATCH Changer statut session",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Accept", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"statut\": \"OUVERTE\"\n}"
+            },
+            "url": "{{gateway}}/training/api/sessions/{{sessionId}}/statut",
+            "description": "Passe la session creee au statut OUVERTE."
+          }
+        },
+        {
+          "name": "GET Sessions d'une formation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": "{{gateway}}/training/api/formations/1/sessions",
+            "description": "Liste les sessions de la formation id=1."
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Inscriptions",
+      "item": [
+        {
+          "name": "POST Inscrire un utilisateur",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "if (body && body.id) { pm.collectionVariables.set('inscriptionId', body.id); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Accept", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": {{sessionId}},\n  \"userId\": 50\n}"
+            },
+            "url": "{{gateway}}/training/api/inscriptions",
+            "description": "Inscrit l'utilisateur 50 a la session creee."
+          }
+        },
+        {
+          "name": "POST Doublon inscription (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 409', function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Accept", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": {{sessionId}},\n  \"userId\": 50\n}"
+            },
+            "url": "{{gateway}}/training/api/inscriptions",
+            "description": "Verifie le refus 409 Conflict lors d'une double inscription."
+          }
+        },
+        {
+          "name": "GET Inscription par id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": "{{gateway}}/training/api/inscriptions/{{inscriptionId}}",
+            "description": "Consulte une inscription par son id."
+          }
+        },
+        {
+          "name": "GET Inscriptions d'une session",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": "{{gateway}}/training/api/sessions/{{sessionId}}/inscriptions",
+            "description": "Liste les inscriptions de la session."
+          }
+        },
+        {
+          "name": "GET Inscriptions d'un utilisateur",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": "{{gateway}}/training/api/users/50/inscriptions",
+            "description": "Liste les inscriptions de l'utilisateur 50."
+          }
+        },
+        {
+          "name": "DELETE Annuler une inscription",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 204', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": "{{gateway}}/training/api/inscriptions/{{inscriptionId}}",
+            "description": "Annule l'inscription et promeut la liste d'attente si applicable."
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Presences",
+      "item": [
+        {
+          "name": "POST Enregistrer une presence",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "if (body && body.id) { pm.collectionVariables.set('presenceId', body.id); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Accept", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"inscriptionId\": 1,\n  \"dateSeance\": \"2026-12-02\",\n  \"statut\": \"PRESENT\",\n  \"remarque\": \"Participation active\"\n}"
+            },
+            "url": "{{gateway}}/training/api/presences",
+            "description": "Enregistre une presence pour l'inscription seedee id=1 (session 1 commence aujourdhui)."
+          }
+        },
+        {
+          "name": "PUT Modifier une presence",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Accept", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"statut\": \"RETARD\",\n  \"remarque\": \"Arrive avec 10 minutes de retard\"\n}"
+            },
+            "url": "{{gateway}}/training/api/presences/{{presenceId}}",
+            "description": "Met a jour le statut de presence."
+          }
+        },
+        {
+          "name": "GET Presences d'une session",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": "{{gateway}}/training/api/sessions/1/presences",
+            "description": "Liste les presences de la session id=1."
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Statistiques",
+      "item": [
+        {
+          "name": "GET Statistiques d'une session",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": "{{gateway}}/training/api/sessions/1/stats",
+            "description": "Calcule le taux de remplissage et le taux de presence de la session id=1."
+          }
+        }
+      ]
+    }
+  ]
+}

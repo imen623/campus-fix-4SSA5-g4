@@ -1,0 +1,170 @@
+{
+  "info": {
+    "_postman_id": "c7e8d1a2-4b5f-4c91-9e12-1a2b3c4d5e6f",
+    "name": "Atelier API Gateway - Event",
+    "description": "Collection Postman pour tester le microservice Event à travers l'API Gateway.\n\nPar défaut la variable {{gateway}} vaut http://localhost:9000 (port du TP). Dans Campus-Fix, la Gateway actuelle écoute sur le port 8089 : modifiez la variable {{gateway}} à http://localhost:8089 si vous utilisez la Gateway du dépôt.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "gateway",
+      "value": "http://localhost:9000",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Lister les événements (GET)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gateway}}/api/events",
+          "host": [
+            "{{gateway}}"
+          ],
+          "path": [
+            "api",
+            "events"
+          ],
+          "query": [
+            {
+              "key": "clubId",
+              "value": "1",
+              "disabled": true
+            },
+            {
+              "key": "statut",
+              "value": "PUBLIE",
+              "disabled": true
+            }
+          ]
+        },
+        "description": "Récupère la liste des événements via la Gateway (filtres optionnels clubId et statut)."
+      },
+      "response": []
+    },
+    {
+      "name": "2. Obtenir un événement par ID (GET)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gateway}}/api/events/1",
+          "host": [
+            "{{gateway}}"
+          ],
+          "path": [
+            "api",
+            "events",
+            "1"
+          ]
+        },
+        "description": "Récupère les détails de l'événement d'identifiant 1 via la Gateway."
+      },
+      "response": []
+    },
+    {
+      "name": "3. Créer un événement (POST)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"titre\": \"Atelier API Gateway Campus-Fix\",\n  \"description\": \"Découverte du routage dynamique avec Spring Cloud Gateway et Eureka.\",\n  \"dateDebut\": \"2026-12-20T09:00:00\",\n  \"dateFin\": \"2026-12-20T17:00:00\",\n  \"clubId\": 1,\n  \"salleId\": 101,\n  \"organisateurId\": 5,\n  \"capaciteMax\": 40\n}"
+        },
+        "url": {
+          "raw": "{{gateway}}/api/events",
+          "host": [
+            "{{gateway}}"
+          ],
+          "path": [
+            "api",
+            "events"
+          ]
+        },
+        "description": "Crée un nouvel événement au statut initial BROUILLON (retourne 201 Created)."
+      },
+      "response": []
+    },
+    {
+      "name": "4. Publier un événement (PATCH)",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gateway}}/api/events/2/publish",
+          "host": [
+            "{{gateway}}"
+          ],
+          "path": [
+            "api",
+            "events",
+            "2",
+            "publish"
+          ]
+        },
+        "description": "Passe le statut de l'événement 2 de BROUILLON à PUBLIE (retourne 200 OK)."
+      },
+      "response": []
+    },
+    {
+      "name": "5. S'inscrire à un événement (POST)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"utilisateurId\": 10\n}"
+        },
+        "url": {
+          "raw": "{{gateway}}/api/events/1/registrations",
+          "host": [
+            "{{gateway}}"
+          ],
+          "path": [
+            "api",
+            "events",
+            "1",
+            "registrations"
+          ]
+        },
+        "description": "Inscrit l'utilisateur 10 à l'événement publié 1 (retourne 201 Created)."
+      },
+      "response": []
+    }
+  ]
+}

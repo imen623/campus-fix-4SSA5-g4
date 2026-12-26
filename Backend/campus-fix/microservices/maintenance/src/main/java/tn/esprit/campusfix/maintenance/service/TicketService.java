@@ -23,7 +23,6 @@ public class TicketService {
     private final TicketEventPublisher eventPublisher;
 
     public Ticket creerTicket(Ticket ticket) {
-        // Vérifier que l'utilisateur existe via OpenFeign
         if (ticket.getIdUserCreateur() != null) {
             try {
                 userClient.getUserById(ticket.getIdUserCreateur());
@@ -53,7 +52,6 @@ public class TicketService {
         if (ticket.getStatut() == StatutTicket.CLOTURE || ticket.getStatut() == StatutTicket.ANNULE) {
             throw new RuntimeException("Impossible d'affecter un ticket clôturé ou annulé.");
         }
-        // Vérifier que le technicien existe via OpenFeign
         try {
             userClient.getUserById(idTechnicien);
         } catch (Exception e) {
@@ -63,10 +61,7 @@ public class TicketService {
         ticket.setStatut(StatutTicket.AFFECTE);
         ticket.setUpdatedAt(LocalDateTime.now());
         Ticket saved = ticketRepository.save(ticket);
-
-        // Publier l'événement RabbitMQ
         eventPublisher.publishTicketAffecte(idTicket, idTechnicien);
-
         return saved;
     }
 
@@ -78,10 +73,7 @@ public class TicketService {
         ticket.setStatut(StatutTicket.CLOTURE);
         ticket.setUpdatedAt(LocalDateTime.now());
         Ticket saved = ticketRepository.save(ticket);
-
-        // Publier l'événement RabbitMQ
         eventPublisher.publishTicketCloture(idTicket);
-
         return saved;
     }
 

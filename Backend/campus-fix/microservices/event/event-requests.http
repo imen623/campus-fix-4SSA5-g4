@@ -1,0 +1,270 @@
+### ==============================================================================
+### Campus-Fix - Microservice Event - Collection de requêtes HTTP (IntelliJ IDEA)
+### URL de base : http://localhost:8085
+### ==============================================================================
+
+@baseUrl = http://localhost:8085
+
+### ------------------------------------------------------------------------------
+### 1. POST /api/events (Création d'un événement)
+### ------------------------------------------------------------------------------
+
+### 1.1 Cas nominal : Création d'un événement valide (201 Created)
+POST {{baseUrl}}/api/events
+Content-Type: application/json
+
+{
+  "titre": "Hackathon Innovation Campus-Fix 2026",
+  "description": "Compétition de développement logiciel inter-filières sur 48h.",
+  "dateDebut": "2026-12-01T09:00:00",
+  "dateFin": "2026-12-03T18:00:00",
+  "clubId": 1,
+  "salleId": 101,
+  "organisateurId": 5,
+  "capaciteMax": 50
+}
+
+> {%
+    client.test("Statut 201 Created", function() {
+        client.assert(response.status === 201, "Le statut doit être 201");
+        client.assert(response.headers.valueOf("Location") !== null, "L'en-tête Location doit être présent");
+        client.global.set("createdEventId", response.body.id);
+    });
+%}
+
+### 1.2 Cas d'erreur : Validation échouée (date de fin antérieure à début) (400 Bad Request)
+POST {{baseUrl}}/api/events
+Content-Type: application/json
+
+{
+  "titre": "Événement Dates Invalides",
+  "description": "Test d'erreur de validation",
+  "dateDebut": "2026-12-10T14:00:00",
+  "dateFin": "2026-12-09T10:00:00",
+  "clubId": 1,
+  "salleId": 102,
+  "organisateurId": 5,
+  "capaciteMax": 20
+}
+
+### 1.3 Cas d'erreur : Titre vide et capacité négative (400 Bad Request)
+POST {{baseUrl}}/api/events
+Content-Type: application/json
+
+{
+  "titre": "",
+  "description": "Champs invalides",
+  "dateDebut": "2026-12-01T09:00:00",
+  "dateFin": "2026-12-02T18:00:00",
+  "clubId": 1,
+  "salleId": 102,
+  "organisateurId": 5,
+  "capaciteMax": -10
+}
+
+
+### ------------------------------------------------------------------------------
+### 2. GET /api/events (Liste des événements avec filtres optionnels)
+### ------------------------------------------------------------------------------
+
+### 2.1 Cas nominal : Récupérer tous les événements (200 OK)
+GET {{baseUrl}}/api/events
+Accept: application/json
+
+### 2.2 Cas nominal avec filtres : Filtrer par clubId et statut (200 OK)
+GET {{baseUrl}}/api/events?clubId=1&statut=PUBLIE
+Accept: application/json
+
+### 2.3 Cas nominal : Filtre ne retournant aucun résultat (200 OK liste vide)
+GET {{baseUrl}}/api/events?clubId=99999&statut=TERMINE
+Accept: application/json
+
+
+### ------------------------------------------------------------------------------
+### 3. GET /api/events/{id} (Obtenir un événement par ID)
+### ------------------------------------------------------------------------------
+
+### 3.1 Cas nominal : Trouver un événement existant (200 OK)
+GET {{baseUrl}}/api/events/1
+Accept: application/json
+
+### 3.2 Cas d'erreur : Événement introuvable (404 Not Found)
+GET {{baseUrl}}/api/events/999999
+Accept: application/json
+
+
+### ------------------------------------------------------------------------------
+### 4. PUT /api/events/{id} (Modifier un événement existant)
+### ------------------------------------------------------------------------------
+
+### 4.1 Cas nominal : Modification réussie d'un événement (200 OK)
+PUT {{baseUrl}}/api/events/2
+Content-Type: application/json
+
+{
+  "titre": "Atelier Spring Boot & Microservices (Édition Mise à Jour)",
+  "description": "Atelier interactif approfondi sur Spring Cloud et RabbitMQ.",
+  "dateDebut": "2026-12-15T14:00:00",
+  "dateFin": "2026-12-15T18:00:00",
+  "clubId": 1,
+  "salleId": 105,
+  "organisateurId": 11,
+  "capaciteMax": 35
+}
+
+### 4.2 Cas d'erreur : Modification d'un événement inexistant (404 Not Found)
+PUT {{baseUrl}}/api/events/999999
+Content-Type: application/json
+
+{
+  "titre": "Inexistant",
+  "description": "Test",
+  "dateDebut": "2026-12-15T14:00:00",
+  "dateFin": "2026-12-15T18:00:00",
+  "clubId": 1,
+  "salleId": 105,
+  "organisateurId": 11,
+  "capaciteMax": 35
+}
+
+### 4.3 Cas d'erreur : Modification avec données invalides (400 Bad Request)
+PUT {{baseUrl}}/api/events/2
+Content-Type: application/json
+
+{
+  "titre": "",
+  "description": "Sans titre",
+  "dateDebut": "2026-12-15T14:00:00",
+  "dateFin": "2026-12-15T18:00:00",
+  "clubId": 1,
+  "organisateurId": 11,
+  "capaciteMax": 0
+}
+
+
+### ------------------------------------------------------------------------------
+### 5. PATCH /api/events/{id}/publish (Publier un événement)
+### ------------------------------------------------------------------------------
+
+### 5.1 Cas nominal : Publication d'un événement au statut BROUILLON (200 OK)
+PATCH {{baseUrl}}/api/events/2/publish
+Accept: application/json
+
+### 5.2 Cas d'erreur : Publication d'un événement inexistant (404 Not Found)
+PATCH {{baseUrl}}/api/events/999999/publish
+Accept: application/json
+
+
+### ------------------------------------------------------------------------------
+### 6. PATCH /api/events/{id}/cancel (Annuler un événement)
+### ------------------------------------------------------------------------------
+
+### 6.1 Cas nominal : Annulation d'un événement existant (200 OK)
+PATCH {{baseUrl}}/api/events/3/cancel
+Accept: application/json
+
+### 6.2 Cas d'erreur : Annulation d'un événement inexistant (404 Not Found)
+PATCH {{baseUrl}}/api/events/999999/cancel
+Accept: application/json
+
+### 6.3 Cas d'erreur : Conflit de publication sur un événement annulé (409 Conflict)
+PATCH {{baseUrl}}/api/events/3/publish
+Accept: application/json
+
+
+### ------------------------------------------------------------------------------
+### 7. POST /api/events/{id}/registrations (S'inscrire à un événement)
+### ------------------------------------------------------------------------------
+
+### 7.1 Cas nominal : Inscription réussie à un événement publié (201 Created)
+POST {{baseUrl}}/api/events/1/registrations
+Content-Type: application/json
+
+{
+  "utilisateurId": 101
+}
+
+> {%
+    client.test("Statut 201 Created", function() {
+        client.assert(response.status === 201, "Le statut doit être 201");
+        client.assert(response.headers.valueOf("Location") !== null, "L'en-tête Location doit être présent");
+    });
+%}
+
+### 7.2 Cas d'erreur : Double inscription du même utilisateur (409 Conflict)
+POST {{baseUrl}}/api/events/1/registrations
+Content-Type: application/json
+
+{
+  "utilisateurId": 101
+}
+
+### 7.3 Cas d'erreur : Inscription à un événement annulé ou non publié (409 Conflict)
+POST {{baseUrl}}/api/events/3/registrations
+Content-Type: application/json
+
+{
+  "utilisateurId": 102
+}
+
+### 7.4 Cas d'erreur : Inscription à un événement inexistant (404 Not Found)
+POST {{baseUrl}}/api/events/999999/registrations
+Content-Type: application/json
+
+{
+  "utilisateurId": 101
+}
+
+### 7.5 Cas d'erreur : Corps de requête sans utilisateurId (400 Bad Request)
+POST {{baseUrl}}/api/events/1/registrations
+Content-Type: application/json
+
+{}
+
+
+### ------------------------------------------------------------------------------
+### 8. GET /api/events/{id}/registrations (Lister les participants d'un événement)
+### ------------------------------------------------------------------------------
+
+### 8.1 Cas nominal : Liste des inscriptions à l'événement 1 (200 OK)
+GET {{baseUrl}}/api/events/1/registrations
+Accept: application/json
+
+### 8.2 Cas d'erreur : Événement inexistant (404 Not Found)
+GET {{baseUrl}}/api/events/999999/registrations
+Accept: application/json
+
+
+### ------------------------------------------------------------------------------
+### 9. GET /api/events/users/{utilisateurId}/registrations (Lister participations utilisateur)
+### ------------------------------------------------------------------------------
+
+### 9.1 Cas nominal : Liste des participations de l'utilisateur 101 (200 OK)
+GET {{baseUrl}}/api/events/users/101/registrations
+Accept: application/json
+
+### 9.2 Cas nominal : Utilisateur sans participations (200 OK liste vide)
+GET {{baseUrl}}/api/events/users/888888/registrations
+Accept: application/json
+
+
+### ------------------------------------------------------------------------------
+### 10. DELETE /api/events/{id}/registrations/{utilisateurId} (Annuler inscription)
+### ------------------------------------------------------------------------------
+
+### 10.1 Cas nominal : Annulation de l'inscription (204 No Content)
+DELETE {{baseUrl}}/api/events/1/registrations/101
+
+### 10.2 Cas d'erreur : Participation inexistante (404 Not Found)
+DELETE {{baseUrl}}/api/events/1/registrations/999999
+
+
+### ------------------------------------------------------------------------------
+### 11. DELETE /api/events/{id} (Supprimer un événement)
+### ------------------------------------------------------------------------------
+
+### 11.1 Cas nominal : Suppression d'un événement existant (204 No Content)
+DELETE {{baseUrl}}/api/events/2
+
+### 11.2 Cas d'erreur : Suppression d'un événement inexistant (404 Not Found)
+DELETE {{baseUrl}}/api/events/999999

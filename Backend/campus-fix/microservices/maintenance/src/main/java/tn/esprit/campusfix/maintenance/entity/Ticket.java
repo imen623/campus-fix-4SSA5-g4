@@ -8,7 +8,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 @Entity
-@Data @NoArgsConstructor @AllArgsConstructor
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
 public class Ticket {
 
     @Id
@@ -31,10 +33,6 @@ public class Ticket {
     @Schema(description = "Date de dernière modification automatique", accessMode = Schema.AccessMode.READ_ONLY)
     private LocalDateTime updatedAt;
 
-    // ==========================================
-    // ENUMS AVEC LISTES DÉROULANTES DANS SWAGGER
-    // ==========================================
-
     @Enumerated(EnumType.STRING)
     @Schema(description = "Statut actuel du ticket",
             example = "OUVERT",
@@ -53,10 +51,6 @@ public class Ticket {
             allowableValues = {"RESEAU", "EQUIPEMENT", "ELECTRICITE", "PLOMBERIE"})
     private Categorie categorie;
 
-    // ==========================================
-    // RÉFÉRENCES VERS LES AUTRES MICROSERVICES
-    // ==========================================
-
     @Schema(description = "ID de l'utilisateur qui a créé le ticket", example = "1")
     private Long idUserCreateur;
 
@@ -66,16 +60,8 @@ public class Ticket {
     @Schema(description = "ID de la ressource concernée (salle, équipement...)", example = "54")
     private Long idRessourceConcernee;
 
-    // ==========================================
-    // RELATION AVEC LES COMMENTAIRES
-    // ==========================================
-
     @OneToMany(mappedBy = "ticket", cascade = CascadeType.ALL)
     private List<TicketCommentaire> commentaires;
-
-    // ==========================================
-    // MÉTHODES DE CYCLE DE VIE (Audit)
-    // ==========================================
 
     @PrePersist
     protected void onCreate() {

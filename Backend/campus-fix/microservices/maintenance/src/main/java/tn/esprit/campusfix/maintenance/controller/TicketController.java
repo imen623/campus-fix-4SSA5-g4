@@ -51,13 +51,9 @@ public class TicketController {
     @PreAuthorize("hasAnyRole('RESPONSABLE_MAINTENANCE', 'ADMIN')")
     public ResponseEntity<Void> supprimer(@PathVariable Long id) {
         ticketService.supprimerTicket(id);
-        return ResponseEntity.noContent().build(); // Renvoie un code 204 (No Content)
+        return ResponseEntity.noContent().build();
     }
 
-    // ====================================================
-    // NOUVEAU : endpoint pour valider/clôturer un ticket
-    // Déclenche la publication RabbitMQ TicketCloture
-    // ====================================================
     @PutMapping("/{id}/valider")
     @PreAuthorize("hasAnyRole('RESPONSABLE_MAINTENANCE', 'ADMIN')")
     public ResponseEntity<Ticket> valider(@PathVariable Long id) {
