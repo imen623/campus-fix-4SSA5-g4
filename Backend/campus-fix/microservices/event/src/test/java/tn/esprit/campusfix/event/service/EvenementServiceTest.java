@@ -7,14 +7,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import tn.esprit.campusfix.event.client.ClubServiceValidator;
 import tn.esprit.campusfix.event.client.RoomResourceServiceValidator;
 import tn.esprit.campusfix.event.client.dto.ReservationSalleResponse;
 import tn.esprit.campusfix.event.dto.EvenementRequest;
 import tn.esprit.campusfix.event.dto.EvenementResponse;
 import tn.esprit.campusfix.event.entity.Evenement;
 import tn.esprit.campusfix.event.entity.StatutEvenement;
-import tn.esprit.campusfix.event.exception.BadRequestException;
 import tn.esprit.campusfix.event.exception.ConflictException;
 import tn.esprit.campusfix.event.mapper.EvenementMapper;
 import tn.esprit.campusfix.event.repository.EvenementRepository;
@@ -43,9 +41,6 @@ class EvenementServiceTest {
     private EvenementMapper evenementMapper;
 
     @Mock
-    private ClubServiceValidator clubServiceValidator;
-
-    @Mock
     private RoomResourceServiceValidator roomResourceServiceValidator;
 
     @InjectMocks
@@ -62,7 +57,6 @@ class EvenementServiceTest {
                 "Description conférence",
                 now.plusDays(1),
                 now.plusDays(2),
-                1L,
                 101L,
                 5L,
                 50
@@ -74,7 +68,6 @@ class EvenementServiceTest {
                 "Description conférence",
                 now.plusDays(1),
                 now.plusDays(2),
-                1L,
                 101L,
                 5L,
                 50,
@@ -83,23 +76,7 @@ class EvenementServiceTest {
     }
 
     @Test
-    @DisplayName("Doit refuser la création si le club n'existe pas (400)")
-    void creerEvenement_ClubInexistant_DoitLeverBadRequestException() {
-        // Given
-        when(clubServiceValidator.validerClubExiste(1L))
-                .thenThrow(new BadRequestException("Le club spécifié avec l'identifiant 1 n'existe pas."));
-
-        // When & Then
-        BadRequestException exception = assertThrows(BadRequestException.class, () ->
-                evenementService.creerEvenement(request));
-
-        assertEquals("Le club spécifié avec l'identifiant 1 n'existe pas.", exception.getMessage());
-        verify(evenementRepository, never()).save(any());
-        verify(roomResourceServiceValidator, never()).reserverSalle(any());
-    }
-
-    @Test
-    @DisplayName("Doit créer l'événement et réserver la salle quand le club existe et la salle est disponible")
+    @DisplayName("Doit créer l'événement au statut BROUILLON et réserver la salle quand elle est disponible")
     void creerEvenement_SalleDisponible_Succes() {
         // Given
         ReservationSalleResponse reservationMock = new ReservationSalleResponse();
@@ -113,14 +90,12 @@ class EvenementServiceTest {
                 request.getDescription(),
                 request.getDateDebut(),
                 request.getDateFin(),
-                request.getClubId(),
                 request.getSalleId(),
                 request.getOrganisateurId(),
                 request.getCapaciteMax(),
                 StatutEvenement.BROUILLON
         );
 
-        when(clubServiceValidator.validerClubExiste(1L)).thenReturn(null);
         when(evenementMapper.toEntity(request)).thenReturn(evenement);
         when(evenementRepository.save(evenement)).thenReturn(evenement);
         when(roomResourceServiceValidator.reserverSalle(evenement)).thenReturn(reservationMock);
@@ -141,7 +116,6 @@ class EvenementServiceTest {
     @DisplayName("Doit refuser la création si la salle demandée est indisponible (409)")
     void creerEvenement_SalleIndisponible_DoitLeverConflictException() {
         // Given
-        when(clubServiceValidator.validerClubExiste(1L)).thenReturn(null);
         when(evenementMapper.toEntity(request)).thenReturn(evenement);
         when(evenementRepository.save(evenement)).thenReturn(evenement);
         when(roomResourceServiceValidator.reserverSalle(evenement))
@@ -181,7 +155,6 @@ class EvenementServiceTest {
                 evenement.getDescription(),
                 evenement.getDateDebut(),
                 evenement.getDateFin(),
-                evenement.getClubId(),
                 evenement.getSalleId(),
                 evenement.getOrganisateurId(),
                 evenement.getCapaciteMax(),
