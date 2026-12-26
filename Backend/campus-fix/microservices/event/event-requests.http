@@ -9,7 +9,7 @@
 ### 1. POST /api/events (Création d'un événement)
 ### ------------------------------------------------------------------------------
 
-### 1.1 Cas nominal : Création d'un événement valide (201 Created)
+### 1.1 Cas nominal : Création d'un événement valide sans salleId (201 Created)
 POST {{baseUrl}}/api/events
 Content-Type: application/json
 
@@ -18,8 +18,6 @@ Content-Type: application/json
   "description": "Compétition de développement logiciel inter-filières sur 48h.",
   "dateDebut": "2026-12-01T09:00:00",
   "dateFin": "2026-12-03T18:00:00",
-  "clubId": 1,
-  "salleId": 101,
   "organisateurId": 5,
   "capaciteMax": 50
 }
@@ -32,7 +30,21 @@ Content-Type: application/json
     });
 %}
 
-### 1.2 Cas d'erreur : Validation échouée (date de fin antérieure à début) (400 Bad Request)
+### 1.2 Cas optionnel : Création avec salleId (réserve la salle via Room & Resource)
+POST {{baseUrl}}/api/events
+Content-Type: application/json
+
+{
+  "titre": "Conférence Cloud avec réservation de salle",
+  "description": "Test de réservation synchrone via OpenFeign vers room-resource.",
+  "dateDebut": "2026-12-18T09:00:00",
+  "dateFin": "2026-12-18T12:00:00",
+  "salleId": 1,
+  "organisateurId": 5,
+  "capaciteMax": 40
+}
+
+### 1.3 Cas d'erreur : Validation échouée (date de fin antérieure à début) (400 Bad Request)
 POST {{baseUrl}}/api/events
 Content-Type: application/json
 
@@ -41,13 +53,11 @@ Content-Type: application/json
   "description": "Test d'erreur de validation",
   "dateDebut": "2026-12-10T14:00:00",
   "dateFin": "2026-12-09T10:00:00",
-  "clubId": 1,
-  "salleId": 102,
   "organisateurId": 5,
   "capaciteMax": 20
 }
 
-### 1.3 Cas d'erreur : Titre vide et capacité négative (400 Bad Request)
+### 1.4 Cas d'erreur : Titre vide et capacité négative (400 Bad Request)
 POST {{baseUrl}}/api/events
 Content-Type: application/json
 
@@ -56,27 +66,25 @@ Content-Type: application/json
   "description": "Champs invalides",
   "dateDebut": "2026-12-01T09:00:00",
   "dateFin": "2026-12-02T18:00:00",
-  "clubId": 1,
-  "salleId": 102,
   "organisateurId": 5,
   "capaciteMax": -10
 }
 
 
 ### ------------------------------------------------------------------------------
-### 2. GET /api/events (Liste des événements avec filtres optionnels)
+### 2. GET /api/events (Liste des événements avec filtre optionnel)
 ### ------------------------------------------------------------------------------
 
 ### 2.1 Cas nominal : Récupérer tous les événements (200 OK)
 GET {{baseUrl}}/api/events
 Accept: application/json
 
-### 2.2 Cas nominal avec filtres : Filtrer par clubId et statut (200 OK)
-GET {{baseUrl}}/api/events?clubId=1&statut=PUBLIE
+### 2.2 Cas nominal avec filtre : Filtrer par statut (200 OK)
+GET {{baseUrl}}/api/events?statut=PUBLIE
 Accept: application/json
 
 ### 2.3 Cas nominal : Filtre ne retournant aucun résultat (200 OK liste vide)
-GET {{baseUrl}}/api/events?clubId=99999&statut=TERMINE
+GET {{baseUrl}}/api/events?statut=TERMINE
 Accept: application/json
 
 
@@ -106,7 +114,6 @@ Content-Type: application/json
   "description": "Atelier interactif approfondi sur Spring Cloud et RabbitMQ.",
   "dateDebut": "2026-12-15T14:00:00",
   "dateFin": "2026-12-15T18:00:00",
-  "clubId": 1,
   "salleId": 105,
   "organisateurId": 11,
   "capaciteMax": 35
@@ -121,7 +128,6 @@ Content-Type: application/json
   "description": "Test",
   "dateDebut": "2026-12-15T14:00:00",
   "dateFin": "2026-12-15T18:00:00",
-  "clubId": 1,
   "salleId": 105,
   "organisateurId": 11,
   "capaciteMax": 35
@@ -136,7 +142,6 @@ Content-Type: application/json
   "description": "Sans titre",
   "dateDebut": "2026-12-15T14:00:00",
   "dateFin": "2026-12-15T18:00:00",
-  "clubId": 1,
   "organisateurId": 11,
   "capaciteMax": 0
 }
