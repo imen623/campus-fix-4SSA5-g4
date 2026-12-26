@@ -4,7 +4,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tn.esprit.campusfix.event.client.ClubServiceValidator;
 import tn.esprit.campusfix.event.client.RoomResourceServiceValidator;
 import tn.esprit.campusfix.event.dto.EvenementRequest;
 import tn.esprit.campusfix.event.dto.EvenementResponse;
@@ -29,29 +28,24 @@ public class EvenementService {
 
     private final EvenementRepository evenementRepository;
     private final EvenementMapper evenementMapper;
-    private final ClubServiceValidator clubServiceValidator;
     private final RoomResourceServiceValidator roomResourceServiceValidator;
 
     public EvenementService(EvenementRepository evenementRepository,
                             EvenementMapper evenementMapper,
-                            ClubServiceValidator clubServiceValidator,
                             RoomResourceServiceValidator roomResourceServiceValidator) {
         this.evenementRepository = evenementRepository;
         this.evenementMapper = evenementMapper;
-        this.clubServiceValidator = clubServiceValidator;
         this.roomResourceServiceValidator = roomResourceServiceValidator;
     }
 
     /**
-     * Crée un nouvel événement avec un statut initial BROUILLON après validation de l'existence du club.
+     * Crée un nouvel événement avec un statut initial BROUILLON et réserve la salle associée si précisée.
      *
      * @param request Données de création de l'événement
      * @return Événement créé
      */
     public EvenementResponse creerEvenement(EvenementRequest request) {
-        log.info("Création d'un événement pour le club ID {}", request.getClubId());
-        // Règle métier : vérifier que le club existe dans event_db.
-        clubServiceValidator.validerClubExiste(request.getClubId());
+        log.info("Création d'un événement : {}", request.getTitre());
 
         Evenement evenement = evenementMapper.toEntity(request);
         Evenement saved = evenementRepository.save(evenement);
@@ -82,9 +76,6 @@ public class EvenementService {
             throw new ConflictException("Impossible de modifier un événement avec le statut " + evenement.getStatut());
         }
 
-        // Vérification de l'existence du club si modifié ou par précaution
-        clubServiceValidator.validerClubExiste(request.getClubId());
-
         evenementMapper.updateEntityFromRequest(evenement, request);
         Evenement updated = evenementRepository.save(evenement);
         return evenementMapper.toResponse(updated);
@@ -103,15 +94,14 @@ public class EvenementService {
     }
 
     /**
-     * Liste les événements avec filtres optionnels par clubId et statut.
+     * Liste les événements avec un filtre optionnel par statut.
      *
-     * @param clubId Filtre optionnel sur le club
      * @param statut Filtre optionnel sur le statut
      * @return Liste des événements correspondants
      */
     @Transactional(readOnly = true)
-    public List<EvenementResponse> listerEvenements(Long clubId, StatutEvenement statut) {
-        return evenementRepository.findWithFilters(clubId, statut).stream()
+    public List<EvenementResponse> listerEvenements(StatutEvenement statut) {
+        return evenementRepository.findWithFilters(statut).stream()
                 .map(evenementMapper::toResponse)
                 .collect(Collectors.toList());
     }

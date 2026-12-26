@@ -22,9 +22,6 @@ public class EvenementRequest {
     @NotNull(message = "La date de fin est obligatoire")
     private LocalDateTime dateFin;
 
-    @NotNull(message = "L'identifiant du club est obligatoire")
-    private Long clubId;
-
     private Long salleId;
 
     @NotNull(message = "L'identifiant de l'organisateur est obligatoire")
@@ -38,12 +35,11 @@ public class EvenementRequest {
     }
 
     public EvenementRequest(String titre, String description, LocalDateTime dateDebut, LocalDateTime dateFin,
-                            Long clubId, Long salleId, Long organisateurId, Integer capaciteMax) {
+                            Long salleId, Long organisateurId, Integer capaciteMax) {
         this.titre = titre;
         this.description = description;
         this.dateDebut = dateDebut;
         this.dateFin = dateFin;
-        this.clubId = clubId;
         this.salleId = salleId;
         this.organisateurId = organisateurId;
         this.capaciteMax = capaciteMax;
@@ -87,14 +83,6 @@ public class EvenementRequest {
 
     public void setDateFin(LocalDateTime dateFin) {
         this.dateFin = dateFin;
-    }
-
-    public Long getClubId() {
-        return clubId;
-    }
-
-    public void setClubId(Long clubId) {
-        this.clubId = clubId;
     }
 
     public Long getSalleId() {

@@ -51,7 +51,6 @@ class EvenementControllerTest {
                 "Description test",
                 now.plusDays(1),
                 now.plusDays(2),
-                1L,
                 101L,
                 5L,
                 50
@@ -63,7 +62,6 @@ class EvenementControllerTest {
                 request.getDescription(),
                 request.getDateDebut(),
                 request.getDateFin(),
-                request.getClubId(),
                 request.getSalleId(),
                 request.getOrganisateurId(),
                 request.getCapaciteMax(),
@@ -92,7 +90,6 @@ class EvenementControllerTest {
                 "Description test",
                 now.plusDays(1),
                 now.plusDays(2),
-                1L,
                 101L,
                 5L,
                 -5
