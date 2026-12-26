@@ -1,6 +1,8 @@
 package tn.esprit.campusfix.intervention.control;
 
 import tn.esprit.campusfix.intervention.domain.Intervention;
+import tn.esprit.campusfix.intervention.dto.request.InterventionRequest;
+import tn.esprit.campusfix.intervention.mapper.RequestEntityMapper;
 import tn.esprit.campusfix.intervention.domain.StatutIntervention;
 import tn.esprit.campusfix.intervention.service.InterventionService;
 import tn.esprit.campusfix.intervention.dto.TechnicienResponse;
@@ -13,6 +15,12 @@ import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import tn.esprit.campusfix.intervention.service.TechnicienConnecteService;
+import tn.esprit.campusfix.intervention.service.RappelsInterventionService;
+import tn.esprit.campusfix.intervention.dto.RappelsTechnicienResponse;
 
 @RestController
 @RequestMapping("/api/interventions")
@@ -20,6 +28,21 @@ import java.util.List;
 @Tag(name = "Gestion Intervention", description = "Planification, suivi et affectation des interventions")
 public class InterventionRestController {
     private final InterventionService service;
+    private final TechnicienConnecteService technicienConnecteService;
+    private final RappelsInterventionService rappelsInterventionService;
+    private final RequestEntityMapper requestEntityMapper;
+
+    @Operation(summary = "Consulter les rappels du technicien connecte",
+            description = "Interventions planifiees en retard ou a venir aujourd'hui, fuseau Africa/Tunis. "
+                    + "Le technicien est identifie par son jeton Keycloak et son compte User lie.")
+    @ApiResponse(responseCode = "200", description = "Rappels du technicien, listes vides si aucun rappel")
+    @ApiResponse(responseCode = "401", description = "Jeton absent ou invalide")
+    @ApiResponse(responseCode = "403", description = "Compte technicien non autorise, inactif ou non lie")
+    @ApiResponse(responseCode = "503", description = "Service User indisponible")
+    @GetMapping("/mes-rappels")
+    public RappelsTechnicienResponse mesRappels(@AuthenticationPrincipal Jwt jwt) {
+        return rappelsInterventionService.consulterMesRappels(jwt);
+    }
 
     @Operation(summary = "Recuperer toutes les interventions")
     @GetMapping
@@ -54,14 +77,19 @@ public class InterventionRestController {
     @ApiResponse(responseCode = "201", description = "Intervention creee")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Intervention add(@RequestBody Intervention valeur) {
+    public Intervention add(@RequestBody InterventionRequest requete, @AuthenticationPrincipal Jwt jwt,
+            Authentication authentication) {
+        Intervention valeur = requestEntityMapper.toEntity(requete);
+        if (!estResponsable(authentication)) {
+            valeur.setTechnicienAffecteId(technicienConnecteService.verifierIdentite(valeur.getTechnicienAffecteId(), jwt));
+        }
         return service.addIntervention(valeur);
     }
 
     @Operation(summary = "Modifier une intervention")
     @PutMapping("/{id}")
-    public Intervention modify(@PathVariable Long id, @RequestBody Intervention valeur) {
-        return service.modifyIntervention(id, valeur);
+    public Intervention modify(@PathVariable Long id, @RequestBody InterventionRequest valeur) {
+        return service.modifyIntervention(id, requestEntityMapper.toEntity(valeur));
     }
 
     @Operation(summary = "Supprimer une intervention")
@@ -92,6 +120,22 @@ public class InterventionRestController {
     @PatchMapping("/{id}/status")
     public Intervention changerStatut(@PathVariable Long id, @RequestParam StatutIntervention statut) {
         return service.changerStatut(id, statut);
+    }
+
+    @Operation(summary = "Prendre en charge une intervention avec le compte technicien connecte",
+            description = "technicienId est l'identifiant User dont keycloakId correspond au sub du jeton. "
+                    + "L'intervention passe a EN_COURS. Une affectation a un autre technicien est refusee.")
+    @PatchMapping("/{id}/prise-en-charge")
+    public Intervention prendreEnCharge(@PathVariable Long id, @RequestParam Long technicienId,
+            @AuthenticationPrincipal Jwt jwt) {
+        Long identite = technicienConnecteService.verifierIdentite(technicienId, jwt);
+        return service.prendreEnCharge(id, identite);
+    }
+
+    private boolean estResponsable(Authentication authentication) {
+        return authentication.getAuthorities().stream().anyMatch(authority ->
+                "ROLE_ADMIN".equals(authority.getAuthority())
+                        || "ROLE_RESPONSABLE_MAINTENANCE".equals(authority.getAuthority()));
     }
 
 }

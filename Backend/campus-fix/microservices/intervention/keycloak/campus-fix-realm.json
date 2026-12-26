@@ -1,0 +1,79 @@
+{
+  "realm": "campus-fix",
+  "displayName": "Campus Fix",
+  "enabled": true,
+  "roles": {
+    "realm": [
+      {
+        "name": "ETUDIANT",
+        "description": "Etudiant du campus"
+      },
+      {
+        "name": "TECHNICIEN",
+        "description": "Technicien charge des interventions"
+      },
+      {
+        "name": "RESPONSABLE_MAINTENANCE",
+        "description": "Responsable des tickets et des interventions de maintenance"
+      },
+      {
+        "name": "RESPONSABLE_EVENEMENT",
+        "description": "Responsable des evenements du campus"
+      },
+      {
+        "name": "GESTIONNAIRE_PARKING",
+        "description": "Gestionnaire du parking"
+      },
+      {
+        "name": "GESTIONNAIRE_OBJETS_TROUVES",
+        "description": "Gestionnaire des objets trouves"
+      },
+      {
+        "name": "ADMIN",
+        "description": "Administrateur fonctionnel de Campus Fix"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "campusfix-postman",
+      "name": "Campus Fix - Tests Postman",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": [
+        "basic",
+        "roles"
+      ],
+      "protocolMappers": [
+        {
+          "name": "campusfix-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "campusfix-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "scopeMappings": [
+    {
+      "client": "campusfix-postman",
+      "roles": [
+        "TECHNICIEN",
+        "RESPONSABLE_MAINTENANCE",
+        "ADMIN"
+      ]
+    }
+  ]
+}

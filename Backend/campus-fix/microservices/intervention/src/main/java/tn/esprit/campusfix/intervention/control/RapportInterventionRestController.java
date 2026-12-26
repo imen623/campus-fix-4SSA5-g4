@@ -1,6 +1,8 @@
 package tn.esprit.campusfix.intervention.control;
 
 import tn.esprit.campusfix.intervention.domain.RapportIntervention;
+import tn.esprit.campusfix.intervention.dto.request.RapportInterventionRequest;
+import tn.esprit.campusfix.intervention.mapper.RequestEntityMapper;
 
 import tn.esprit.campusfix.intervention.service.RapportInterventionService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -16,6 +18,7 @@ import java.util.List;
 @Tag(name = "Gestion RapportIntervention")
 public class RapportInterventionRestController {
     private final RapportInterventionService service;
+    private final RequestEntityMapper requestEntityMapper;
 
     @Operation(description = "Recuperer tous les rapportsintervention")
     @GetMapping
@@ -32,14 +35,14 @@ public class RapportInterventionRestController {
     @Operation(description = "Ajouter un RapportIntervention")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public RapportIntervention add(@RequestBody RapportIntervention valeur) {
-        return service.addRapportIntervention(valeur);
+    public RapportIntervention add(@RequestBody RapportInterventionRequest valeur) {
+        return service.addRapportIntervention(requestEntityMapper.toEntity(valeur));
     }
 
     @Operation(description = "Modifier un RapportIntervention")
     @PutMapping("/{id}")
-    public RapportIntervention modify(@PathVariable Long id, @RequestBody RapportIntervention valeur) {
-        return service.modifyRapportIntervention(id, valeur);
+    public RapportIntervention modify(@PathVariable Long id, @RequestBody RapportInterventionRequest valeur) {
+        return service.modifyRapportIntervention(id, requestEntityMapper.toEntity(valeur));
     }
 
     @Operation(description = "Supprimer un RapportIntervention")

@@ -1,6 +1,8 @@
 package tn.esprit.campusfix.intervention.control;
 
 import tn.esprit.campusfix.intervention.domain.Code;
+import tn.esprit.campusfix.intervention.dto.request.CodeRequest;
+import tn.esprit.campusfix.intervention.mapper.RequestEntityMapper;
 
 import tn.esprit.campusfix.intervention.service.CodeService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -16,6 +18,7 @@ import java.util.List;
 @Tag(name = "Gestion Code")
 public class CodeRestController {
     private final CodeService service;
+    private final RequestEntityMapper requestEntityMapper;
 
     @Operation(description = "Récuperer tous les codes")
     @GetMapping
@@ -32,14 +35,14 @@ public class CodeRestController {
     @Operation(description = "Ajouter un Code")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Code add(@RequestBody Code valeur) {
-        return service.addCode(valeur);
+    public Code add(@RequestBody CodeRequest valeur) {
+        return service.addCode(requestEntityMapper.toEntity(valeur));
     }
 
     @Operation(description = "Modifier un Code")
     @PutMapping("/{id}")
-    public Code modify(@PathVariable Long id, @RequestBody Code valeur) {
-        return service.modifyCode(id, valeur);
+    public Code modify(@PathVariable Long id, @RequestBody CodeRequest valeur) {
+        return service.modifyCode(id, requestEntityMapper.toEntity(valeur));
     }
 
     @Operation(description = "Supprimer un Code")
