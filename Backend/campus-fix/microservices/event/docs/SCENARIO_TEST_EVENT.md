@@ -524,18 +524,18 @@ Lorsqu'un événement est créé avec un `salleId` non nul (`room.validation.ena
 Garder l'identifiant de l'événement et voir sa réservation :
 ```powershell
 $roomEventId = ($resp.Content | ConvertFrom-Json).id
-Invoke-RestMethod -Uri "http://localhost:8086/api/reservations?eventId=$roomEventId" | Select-Object id, statut, dateDebut, dateFin
+(Invoke-RestMethod -Uri "http://localhost:8086/api/reservations?eventId=$roomEventId") | Select-Object id, statut, dateDebut, dateFin
 ```
 Changer les dates :
 ```powershell
 $bodyRoom2 = '{"titre":"Demo Avec Salle","dateDebut":"2026-12-29T09:00:00","dateFin":"2026-12-29T12:00:00","salleId":1,"organisateurId":10,"capaciteMax":30}'
 Invoke-RestMethod -Uri "http://localhost:8089/event/api/events/$roomEventId" -Headers $headers -Method Put -ContentType "application/json" -Body $bodyRoom2
-Invoke-RestMethod -Uri "http://localhost:8086/api/reservations?eventId=$roomEventId" | Select-Object id, statut, dateDebut, dateFin
+(Invoke-RestMethod -Uri "http://localhost:8086/api/reservations?eventId=$roomEventId") | Select-Object id, statut, dateDebut, dateFin
 ```
 Supprimer l'événement :
 ```powershell
 Invoke-RestMethod -Uri "http://localhost:8089/event/api/events/$roomEventId" -Headers $headers -Method Delete
-Invoke-RestMethod -Uri "http://localhost:8086/api/reservations?eventId=$roomEventId" | Select-Object id, statut, dateDebut, dateFin
+(Invoke-RestMethod -Uri "http://localhost:8086/api/reservations?eventId=$roomEventId") | Select-Object id, statut, dateDebut, dateFin
 ```
 - **Résultat attendu :** après la modification, l'ancienne réservation est `ANNULEE` et une nouvelle existe au 29 décembre ; après la suppression, toutes sont `ANNULEE`.
 
