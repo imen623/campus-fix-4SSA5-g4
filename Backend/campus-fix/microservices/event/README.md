@@ -27,7 +27,7 @@ Le microservice **Event Service** est un composant de la plateforme universitair
 - **Apache Maven** : 3.9+ (ou utilisation du wrapper `mvnw` inclus)
 - **MySQL** : instance locale ou conteneurisée sur le port `3306` (base `event_db`)
 - **Eureka Server** : sur le port `8761` (non bloquant au démarrage si absent)
-- **Room & Resource Service** : sur le port `8086` (requis uniquement si `salleId` est renseigné lors de la création ou de l'annulation, avec `room.validation.enabled=true`)
+- **Room & Resource Service** : sur le port `8086` (requis uniquement si `salleId` est renseigné lors de la création, de la modification, de l'annulation ou de la suppression, avec `room.validation.enabled=true`)
 - **RabbitMQ** : instance sur le port `5672` (optionnelle en mode développement)
 - **Keycloak** : sur le port `8180`, realm `campus-fix` (requis pour les endpoints protégés, sauf avec `SECURITY_ENABLED=false`)
 
@@ -123,8 +123,8 @@ Préfixe de base de l'API : `/api/events` (ou `http://localhost:8089/event/api/e
 | `POST` | `/api/events` | Créer un événement (statut initial `BROUILLON`) et réserver la salle si `salleId` est fourni | **201** Created *(avec header `Location`)*, **400** Bad Request, **409** Conflict, **503** Service Unavailable |
 | `GET` | `/api/events` | Lister les événements (filtre optionnel `?statut=`) | **200** OK |
 | `GET` | `/api/events/{id}` | Récupérer les détails d'un événement par son identifiant | **200** OK, **404** Not Found |
-| `PUT` | `/api/events/{id}` | Modifier un événement existant (refusé si `TERMINE` ou `ANNULE`) | **200** OK, **400** Bad Request, **404** Not Found, **409** Conflict |
-| `DELETE` | `/api/events/{id}` | Supprimer définitivement un événement | **204** No Content, **404** Not Found |
+| `PUT` | `/api/events/{id}` | Modifier un événement existant (refusé si `TERMINE` ou `ANNULE`) ; si la salle ou les dates changent, la réservation est remplacée | **200** OK, **400** Bad Request, **404** Not Found, **409** Conflict, **503** Service Unavailable |
+| `DELETE` | `/api/events/{id}` | Supprimer définitivement un événement et libérer la salle réservée | **204** No Content, **404** Not Found, **503** Service Unavailable |
 | `PATCH` | `/api/events/{id}/publish` | Publier un événement (passage au statut `PUBLIE`) | **200** OK, **404** Not Found, **409** Conflict |
 | `PATCH` | `/api/events/{id}/cancel` | Annuler un événement (passage au statut `ANNULE`) et libérer la salle réservée | **200** OK, **404** Not Found, **409** Conflict, **503** Service Unavailable |
 | `POST` | `/api/events/{id}/registrations` | Inscrire un utilisateur à un événement | **201** Created *(avec header `Location`)*, **400** Bad Request, **404** Not Found, **409** Conflict |
@@ -158,6 +158,9 @@ Détails et commande pour obtenir un jeton : [`docs/SECURITY_EVENT.md`](docs/SEC
    - On ne peut pas modifier un événement déjà au statut `TERMINE` ou `ANNULE` (`409 Conflict`).
    - On ne peut pas publier un événement au statut `ANNULE` ou `TERMINE` (`409 Conflict`), ni annuler un événement `TERMINE` (`409 Conflict`).
    - Si `salleId` est renseigné lors de la création, une réservation est créée auprès du service `room-resource` (en cas de refus ou d'indisponibilité, la création est annulée par rollback transactionnel). À l'annulation de l'événement, les réservations actives associées sont annulées.
+   - Si la salle ou les dates changent, la nouvelle réservation est créée puis l'ancienne est annulée. Si la nouvelle salle est refusée, la modification est annulée. La nouvelle réservation est au statut `EN_ATTENTE` : elle doit être confirmée dans `room-resource`.
+   - Cas particulier : même salle et créneau qui chevauche une réservation déjà confirmée. L'ancienne est alors libérée d'abord ; en cas de refus, elle est recréée au statut `EN_ATTENTE`.
+   - À la suppression d'un événement avec salle, ses réservations sont annulées. Si `room-resource` est arrêté, la suppression est refusée (`503`) et l'événement est conservé.
 
 2. **Inscriptions aux événements** :
    - On ne peut s'inscrire qu'à un événement au statut `PUBLIE` (`409 Conflict` sinon).

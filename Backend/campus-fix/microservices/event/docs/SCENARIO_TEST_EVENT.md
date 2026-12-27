@@ -519,6 +519,26 @@ Lorsqu'un événement est créé avec un `salleId` non nul (`room.validation.ena
   - **`400 Bad Request`** : la salle n'existe pas dans `room-resource` (`"Salle introuvable : ..."`).
   - **`503 Service Unavailable`** : `room-resource` est arrêté ou injoignable (`"Le service Room & Resource est actuellement indisponible..."`).
 
+**Suite — modifier puis supprimer cet événement** (`room-resource` démarré, après un `201` ci-dessus) :
+
+Garder l'identifiant de l'événement et voir sa réservation :
+```powershell
+$roomEventId = ($resp.Content | ConvertFrom-Json).id
+Invoke-RestMethod -Uri "http://localhost:8086/api/reservations?eventId=$roomEventId" | Select-Object id, statut, dateDebut, dateFin
+```
+Changer les dates :
+```powershell
+$bodyRoom2 = '{"titre":"Demo Avec Salle","dateDebut":"2026-12-29T09:00:00","dateFin":"2026-12-29T12:00:00","salleId":1,"organisateurId":10,"capaciteMax":30}'
+Invoke-RestMethod -Uri "http://localhost:8089/event/api/events/$roomEventId" -Headers $headers -Method Put -ContentType "application/json" -Body $bodyRoom2
+Invoke-RestMethod -Uri "http://localhost:8086/api/reservations?eventId=$roomEventId" | Select-Object id, statut, dateDebut, dateFin
+```
+Supprimer l'événement :
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8089/event/api/events/$roomEventId" -Headers $headers -Method Delete
+Invoke-RestMethod -Uri "http://localhost:8086/api/reservations?eventId=$roomEventId" | Select-Object id, statut, dateDebut, dateFin
+```
+- **Résultat attendu :** après la modification, l'ancienne réservation est `ANNULEE` et une nouvelle existe au 29 décembre ; après la suppression, toutes sont `ANNULEE`.
+
 ---
 
 ## 6. Grille de validation finale
@@ -540,6 +560,7 @@ Lorsqu'un événement est créé avec un `salleId` non nul (`room.validation.ena
 - [ ] **Désinscription** : `DELETE /registrations/{utilisateurId}` retourne `204 No Content`
 - [ ] **Annulation & verrouillage** : `PATCH /cancel` retourne `200 OK` (`ANNULE`), puis `PUT` sur cet événement retourne `409 Conflict`
 - [ ] **Suppression** : `DELETE /event/api/events/{id}` retourne `204 No Content`, puis `GET` retourne `404 Not Found`
+- [ ] **Salle** *(avec `room-resource`)* : changer les dates remplace la réservation, supprimer l'événement la passe à `ANNULEE`
 
 ---
 

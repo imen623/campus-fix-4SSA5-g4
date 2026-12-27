@@ -97,7 +97,7 @@ public class EvenementController {
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
             @ApiResponse(responseCode = "404", description = "Événement introuvable",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-            @ApiResponse(responseCode = "409", description = "Événement au statut TERMINE ou ANNULE non modifiable",
+            @ApiResponse(responseCode = "409", description = "Événement au statut TERMINE ou ANNULE non modifiable, ou nouvelle salle indisponible",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
             @ApiResponse(responseCode = "503", description = "Service de reservation de salle indisponible",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
@@ -110,10 +110,12 @@ public class EvenementController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Supprimer un événement", description = "Supprime définitivement un événement")
+    @Operation(summary = "Supprimer un événement", description = "Supprime définitivement un événement et libère la salle réservée")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "204", description = "Événement supprimé avec succès"),
             @ApiResponse(responseCode = "404", description = "Événement introuvable",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "503", description = "Service de reservation de salle indisponible",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
     public ResponseEntity<Void> supprimerEvenement(
