@@ -16,7 +16,7 @@ import java.util.List;
  * Client Feign pour communiquer avec le microservice Room & Resource
  * enregistré dans Eureka sous le nom "room-resource".
  */
-@FeignClient(name = "room-resource")
+@FeignClient(name = "room-resource", configuration = RoomResourceFeignConfiguration.class)
 public interface RoomResourceClient {
 
     /**

@@ -23,6 +23,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -113,8 +114,8 @@ class EvenementControllerTest {
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
-                .andExpect(jsonPath("$.error").value("Not Found"))
-                .andExpect(jsonPath("$.message").value("Événement introuvable avec l'identifiant 999"));
+                .andExpect(jsonPath("$.title").value("Not Found"))
+                .andExpect(jsonPath("$.detail").value("Événement introuvable avec l'identifiant 999"));
     }
 
     @Test
@@ -127,7 +128,41 @@ class EvenementControllerTest {
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409))
-                .andExpect(jsonPath("$.error").value("Conflict"))
-                .andExpect(jsonPath("$.message").value("Impossible de publier un événement ayant le statut ANNULE"));
+                .andExpect(jsonPath("$.title").value("Conflict"))
+                .andExpect(jsonPath("$.detail").value("Impossible de publier un événement ayant le statut ANNULE"));
+    }
+
+    @Test
+    @DisplayName("Les erreurs suivent le format Problem Details, avec l'adresse appelée")
+    void erreur_FormatProblemDetails() throws Exception {
+        when(evenementService.trouverParId(999L)).thenThrow(new ResourceNotFoundException("Événement introuvable"));
+
+        mockMvc.perform(get("/api/events/{id}", 999L))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.instance").value("/api/events/999"));
+    }
+
+    @Test
+    @DisplayName("Un identifiant non numérique ou un JSON illisible retourne 400, pas 500")
+    void requeteMalFormee_Retourne400() throws Exception {
+        mockMvc.perform(get("/api/events/abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.instance").value("/api/events/abc"))
+                .andExpect(jsonPath("$.status").value(400));
+
+        mockMvc.perform(post("/api/events").contentType(MediaType.APPLICATION_JSON).content("{ titre"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    @DisplayName("Une erreur imprévue retourne 500 sans dévoiler sa cause")
+    void erreurImprevue_Retourne500SansDetailTechnique() throws Exception {
+        when(evenementService.trouverParId(1L)).thenThrow(new IllegalStateException("jdbc:mysql://interne"));
+
+        mockMvc.perform(get("/api/events/{id}", 1L))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.detail").value("Une erreur interne est survenue"));
     }
 }
