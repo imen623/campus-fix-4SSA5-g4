@@ -15,15 +15,12 @@ import java.util.List;
 @Repository
 public interface EvenementRepository extends JpaRepository<Evenement, Long> {
 
-    boolean existsByClubId(Long clubId);
-
     /**
-     * Recherche des événements avec des filtres optionnels par clubId et par statut.
+     * Recherche des événements avec un filtre optionnel par statut.
      *
-     * @param clubId Identifiant optionnel du club
      * @param statut Statut optionnel de l'événement
      * @return Liste des événements correspondants
      */
-    @Query("SELECT e FROM Evenement e WHERE (:clubId IS NULL OR e.clubId = :clubId) AND (:statut IS NULL OR e.statut = :statut)")
-    List<Evenement> findWithFilters(@Param("clubId") Long clubId, @Param("statut") StatutEvenement statut);
+    @Query("SELECT e FROM Evenement e WHERE (:statut IS NULL OR e.statut = :statut)")
+    List<Evenement> findWithFilters(@Param("statut") StatutEvenement statut);
 }

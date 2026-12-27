@@ -2,13 +2,13 @@
   "info": {
     "_postman_id": "c7e8d1a2-4b5f-4c91-9e12-1a2b3c4d5e6f",
     "name": "Atelier API Gateway - Event",
-    "description": "Collection Postman pour tester le microservice Event à travers l'API Gateway.\n\nPar défaut la variable {{gateway}} vaut http://localhost:9000 (port du TP). Dans Campus-Fix, la Gateway actuelle écoute sur le port 8089 : modifiez la variable {{gateway}} à http://localhost:8089 si vous utilisez la Gateway du dépôt.",
+    "description": "Collection Postman pour tester le microservice Event à travers l'API Gateway Campus-Fix (port 8089, route /event/** avec StripPrefix=1).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     {
       "key": "gateway",
-      "value": "http://localhost:9000",
+      "value": "http://localhost:8089",
       "type": "string"
     }
   ],
@@ -24,20 +24,16 @@
           }
         ],
         "url": {
-          "raw": "{{gateway}}/api/events",
+          "raw": "{{gateway}}/event/api/events",
           "host": [
             "{{gateway}}"
           ],
           "path": [
+            "event",
             "api",
             "events"
           ],
           "query": [
-            {
-              "key": "clubId",
-              "value": "1",
-              "disabled": true
-            },
             {
               "key": "statut",
               "value": "PUBLIE",
@@ -45,7 +41,7 @@
             }
           ]
         },
-        "description": "Récupère la liste des événements via la Gateway (filtres optionnels clubId et statut)."
+        "description": "Récupère la liste des événements via la Gateway (filtre optionnel statut)."
       },
       "response": []
     },
@@ -60,11 +56,12 @@
           }
         ],
         "url": {
-          "raw": "{{gateway}}/api/events/1",
+          "raw": "{{gateway}}/event/api/events/1",
           "host": [
             "{{gateway}}"
           ],
           "path": [
+            "event",
             "api",
             "events",
             "1"
@@ -90,19 +87,20 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"titre\": \"Atelier API Gateway Campus-Fix\",\n  \"description\": \"Découverte du routage dynamique avec Spring Cloud Gateway et Eureka.\",\n  \"dateDebut\": \"2026-12-20T09:00:00\",\n  \"dateFin\": \"2026-12-20T17:00:00\",\n  \"clubId\": 1,\n  \"salleId\": 101,\n  \"organisateurId\": 5,\n  \"capaciteMax\": 40\n}"
+          "raw": "{\n  \"titre\": \"Atelier API Gateway Campus-Fix\",\n  \"description\": \"Découverte du routage dynamique avec Spring Cloud Gateway et Eureka.\",\n  \"dateDebut\": \"2026-12-20T09:00:00\",\n  \"dateFin\": \"2026-12-20T17:00:00\",\n  \"organisateurId\": 5,\n  \"capaciteMax\": 40\n}"
         },
         "url": {
-          "raw": "{{gateway}}/api/events",
+          "raw": "{{gateway}}/event/api/events",
           "host": [
             "{{gateway}}"
           ],
           "path": [
+            "event",
             "api",
             "events"
           ]
         },
-        "description": "Crée un nouvel événement au statut initial BROUILLON (retourne 201 Created)."
+        "description": "Crée un nouvel événement au statut initial BROUILLON sans salleId (retourne 201 Created). Ajoutez salleId si Room & Resource est démarré."
       },
       "response": []
     },
@@ -117,11 +115,12 @@
           }
         ],
         "url": {
-          "raw": "{{gateway}}/api/events/2/publish",
+          "raw": "{{gateway}}/event/api/events/2/publish",
           "host": [
             "{{gateway}}"
           ],
           "path": [
+            "event",
             "api",
             "events",
             "2",
@@ -151,11 +150,12 @@
           "raw": "{\n  \"utilisateurId\": 10\n}"
         },
         "url": {
-          "raw": "{{gateway}}/api/events/1/registrations",
+          "raw": "{{gateway}}/event/api/events/1/registrations",
           "host": [
             "{{gateway}}"
           ],
           "path": [
+            "event",
             "api",
             "events",
             "1",

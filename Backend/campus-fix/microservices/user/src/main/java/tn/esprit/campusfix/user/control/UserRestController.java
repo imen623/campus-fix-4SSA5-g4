@@ -9,6 +9,9 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,7 +39,14 @@ public class UserRestController {
         return userService.retrieveAllUsers();
     }
 
+    @GetMapping("/me")
+    @Operation(summary = "Consulter le compte User lie au compte Keycloak connecte")
+    public Utilisateur retrieveCurrentUser(@AuthenticationPrincipal Jwt jwt) {
+        return userService.retrieveByKeycloakId(jwt.getSubject());
+    }
+
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','TECHNICIEN','RESPONSABLE_MAINTENANCE') or @userAccess.isOwner(#id, authentication)")
     @Operation(summary = "Consulter un utilisateur")
     @ApiResponse(responseCode = "200", description = "Utilisateur trouvé")
     @ApiResponse(responseCode = "404", description = "Utilisateur introuvable")

@@ -1,6 +1,8 @@
 package tn.esprit.campusfix.intervention.control;
 
 import tn.esprit.campusfix.intervention.domain.Inspection;
+import tn.esprit.campusfix.intervention.dto.request.InspectionRequest;
+import tn.esprit.campusfix.intervention.mapper.RequestEntityMapper;
 
 import tn.esprit.campusfix.intervention.service.InspectionService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -16,6 +18,7 @@ import java.util.List;
 @Tag(name = "Gestion Inspection")
 public class InspectionRestController {
     private final InspectionService service;
+    private final RequestEntityMapper requestEntityMapper;
 
     @Operation(description = "Recuperer tous les inspections")
     @GetMapping
@@ -32,14 +35,14 @@ public class InspectionRestController {
     @Operation(description = "Ajouter un Inspection")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Inspection add(@RequestBody Inspection valeur) {
-        return service.addInspection(valeur);
+    public Inspection add(@RequestBody InspectionRequest valeur) {
+        return service.addInspection(requestEntityMapper.toEntity(valeur));
     }
 
     @Operation(description = "Modifier un Inspection")
     @PutMapping("/{id}")
-    public Inspection modify(@PathVariable Long id, @RequestBody Inspection valeur) {
-        return service.modifyInspection(id, valeur);
+    public Inspection modify(@PathVariable Long id, @RequestBody InspectionRequest valeur) {
+        return service.modifyInspection(id, requestEntityMapper.toEntity(valeur));
     }
 
     @Operation(description = "Supprimer un Inspection")

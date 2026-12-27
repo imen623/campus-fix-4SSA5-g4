@@ -9,6 +9,8 @@ public interface IUserService {
 
     Utilisateur retrieveUser(Long id);
 
+    Utilisateur retrieveByKeycloakId(String keycloakId);
+
     Utilisateur addUser(Utilisateur utilisateur);
 
     Utilisateur modifyUser(Long id, Utilisateur utilisateur);

@@ -33,9 +33,6 @@ public class Evenement {
     @Column(name = "date_fin", nullable = false)
     private LocalDateTime dateFin;
 
-    @Column(name = "club_id", nullable = false)
-    private Long clubId;
-
     @Column(name = "salle_id")
     private Long salleId;
 
@@ -53,13 +50,12 @@ public class Evenement {
     }
 
     public Evenement(Long id, String titre, String description, LocalDateTime dateDebut, LocalDateTime dateFin,
-                     Long clubId, Long salleId, Long organisateurId, Integer capaciteMax, StatutEvenement statut) {
+                     Long salleId, Long organisateurId, Integer capaciteMax, StatutEvenement statut) {
         this.id = id;
         this.titre = titre;
         this.description = description;
         this.dateDebut = dateDebut;
         this.dateFin = dateFin;
-        this.clubId = clubId;
         this.salleId = salleId;
         this.organisateurId = organisateurId;
         this.capaciteMax = capaciteMax;
@@ -104,14 +100,6 @@ public class Evenement {
 
     public void setDateFin(LocalDateTime dateFin) {
         this.dateFin = dateFin;
-    }
-
-    public Long getClubId() {
-        return clubId;
-    }
-
-    public void setClubId(Long clubId) {
-        this.clubId = clubId;
     }
 
     public Long getSalleId() {

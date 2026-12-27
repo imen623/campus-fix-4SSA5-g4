@@ -27,7 +27,6 @@ public class EvenementMapper {
         evenement.setDescription(request.getDescription());
         evenement.setDateDebut(request.getDateDebut());
         evenement.setDateFin(request.getDateFin());
-        evenement.setClubId(request.getClubId());
         evenement.setSalleId(request.getSalleId());
         evenement.setOrganisateurId(request.getOrganisateurId());
         evenement.setCapaciteMax(request.getCapaciteMax());
@@ -49,7 +48,6 @@ public class EvenementMapper {
         evenement.setDescription(request.getDescription());
         evenement.setDateDebut(request.getDateDebut());
         evenement.setDateFin(request.getDateFin());
-        evenement.setClubId(request.getClubId());
         evenement.setSalleId(request.getSalleId());
         evenement.setOrganisateurId(request.getOrganisateurId());
         evenement.setCapaciteMax(request.getCapaciteMax());
@@ -71,7 +69,6 @@ public class EvenementMapper {
                 evenement.getDescription(),
                 evenement.getDateDebut(),
                 evenement.getDateFin(),
-                evenement.getClubId(),
                 evenement.getSalleId(),
                 evenement.getOrganisateurId(),
                 evenement.getCapaciteMax(),

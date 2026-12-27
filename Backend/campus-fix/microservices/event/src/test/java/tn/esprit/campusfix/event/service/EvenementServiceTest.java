@@ -7,12 +7,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import tn.esprit.campusfix.event.client.ClubServiceValidator;
+import tn.esprit.campusfix.event.client.RoomResourceServiceValidator;
+import tn.esprit.campusfix.event.client.dto.ReservationSalleResponse;
 import tn.esprit.campusfix.event.dto.EvenementRequest;
 import tn.esprit.campusfix.event.dto.EvenementResponse;
 import tn.esprit.campusfix.event.entity.Evenement;
 import tn.esprit.campusfix.event.entity.StatutEvenement;
-import tn.esprit.campusfix.event.exception.BadRequestException;
 import tn.esprit.campusfix.event.exception.ConflictException;
 import tn.esprit.campusfix.event.mapper.EvenementMapper;
 import tn.esprit.campusfix.event.repository.EvenementRepository;
@@ -41,7 +41,7 @@ class EvenementServiceTest {
     private EvenementMapper evenementMapper;
 
     @Mock
-    private ClubServiceValidator clubServiceValidator;
+    private RoomResourceServiceValidator roomResourceServiceValidator;
 
     @InjectMocks
     private EvenementService evenementService;
@@ -57,7 +57,6 @@ class EvenementServiceTest {
                 "Description conférence",
                 now.plusDays(1),
                 now.plusDays(2),
-                999L, // Club inexistant
                 101L,
                 5L,
                 50
@@ -69,7 +68,6 @@ class EvenementServiceTest {
                 "Description conférence",
                 now.plusDays(1),
                 now.plusDays(2),
-                999L,
                 101L,
                 5L,
                 50,
@@ -78,40 +76,29 @@ class EvenementServiceTest {
     }
 
     @Test
-    @DisplayName("Doit refuser la création si le club n'existe pas dans le Club Service (400)")
-    void creerEvenement_ClubInexistant_DoitLeverBadRequestException() {
+    @DisplayName("Doit créer l'événement au statut BROUILLON et réserver la salle quand elle est disponible")
+    void creerEvenement_SalleDisponible_Succes() {
         // Given
-        when(clubServiceValidator.validerClubExiste(999L))
-                .thenThrow(new BadRequestException("Le club spécifié avec l'identifiant 999 n'existe pas."));
+        ReservationSalleResponse reservationMock = new ReservationSalleResponse();
+        reservationMock.setId(55L);
+        reservationMock.setStatut("CONFIRMEE");
+        reservationMock.setEventId(1L);
 
-        // When & Then
-        BadRequestException exception = assertThrows(BadRequestException.class, () ->
-                evenementService.creerEvenement(request));
-
-        assertEquals("Le club spécifié avec l'identifiant 999 n'existe pas.", exception.getMessage());
-        verify(evenementRepository, never()).save(any());
-    }
-
-    @Test
-    @DisplayName("Doit créer l'événement avec succès au statut BROUILLON quand le club existe")
-    void creerEvenement_Succes() {
-        // Given
         EvenementResponse responseMock = new EvenementResponse(
                 1L,
                 request.getTitre(),
                 request.getDescription(),
                 request.getDateDebut(),
                 request.getDateFin(),
-                request.getClubId(),
                 request.getSalleId(),
                 request.getOrganisateurId(),
                 request.getCapaciteMax(),
                 StatutEvenement.BROUILLON
         );
 
-        when(clubServiceValidator.validerClubExiste(999L)).thenReturn(null);
         when(evenementMapper.toEntity(request)).thenReturn(evenement);
         when(evenementRepository.save(evenement)).thenReturn(evenement);
+        when(roomResourceServiceValidator.reserverSalle(evenement)).thenReturn(reservationMock);
         when(evenementMapper.toResponse(evenement)).thenReturn(responseMock);
 
         // When
@@ -120,7 +107,26 @@ class EvenementServiceTest {
         // Then
         assertNotNull(result);
         assertEquals(StatutEvenement.BROUILLON, result.getStatut());
+        assertEquals(101L, result.getSalleId());
         verify(evenementRepository).save(evenement);
+        verify(roomResourceServiceValidator).reserverSalle(evenement);
+    }
+
+    @Test
+    @DisplayName("Doit refuser la création si la salle demandée est indisponible (409)")
+    void creerEvenement_SalleIndisponible_DoitLeverConflictException() {
+        // Given
+        when(evenementMapper.toEntity(request)).thenReturn(evenement);
+        when(evenementRepository.save(evenement)).thenReturn(evenement);
+        when(roomResourceServiceValidator.reserverSalle(evenement))
+                .thenThrow(new ConflictException("La salle 101 n'est pas disponible sur ce créneau."));
+
+        // When & Then
+        ConflictException exception = assertThrows(ConflictException.class, () ->
+                evenementService.creerEvenement(request));
+
+        assertEquals("La salle 101 n'est pas disponible sur ce créneau.", exception.getMessage());
+        verify(roomResourceServiceValidator).reserverSalle(evenement);
     }
 
     @Test
@@ -136,5 +142,52 @@ class EvenementServiceTest {
 
         assertEquals("Impossible de modifier un événement avec le statut TERMINE", exception.getMessage());
         verify(evenementRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Doit annuler l'événement et libérer les réservations de salle associées")
+    void annulerEvenement_Succes_LibereSalle() {
+        // Given
+        evenement.setStatut(StatutEvenement.PUBLIE);
+        EvenementResponse responseMock = new EvenementResponse(
+                1L,
+                evenement.getTitre(),
+                evenement.getDescription(),
+                evenement.getDateDebut(),
+                evenement.getDateFin(),
+                evenement.getSalleId(),
+                evenement.getOrganisateurId(),
+                evenement.getCapaciteMax(),
+                StatutEvenement.ANNULE
+        );
+
+        when(evenementRepository.findById(1L)).thenReturn(Optional.of(evenement));
+        when(evenementRepository.save(evenement)).thenReturn(evenement);
+        when(evenementMapper.toResponse(evenement)).thenReturn(responseMock);
+
+        // When
+        EvenementResponse result = evenementService.annulerEvenement(1L);
+
+        // Then
+        assertNotNull(result);
+        assertEquals(StatutEvenement.ANNULE, result.getStatut());
+        verify(evenementRepository).save(evenement);
+        verify(roomResourceServiceValidator).annulerReservations(1L);
+    }
+
+    @Test
+    @DisplayName("Doit refuser l'annulation d'un événement déjà TERMINE")
+    void annulerEvenement_StatutTermine_DoitLeverConflictException() {
+        // Given
+        evenement.setStatut(StatutEvenement.TERMINE);
+        when(evenementRepository.findById(1L)).thenReturn(Optional.of(evenement));
+
+        // When & Then
+        ConflictException exception = assertThrows(ConflictException.class, () ->
+                evenementService.annulerEvenement(1L));
+
+        assertEquals("Impossible d'annuler un événement déjà terminé.", exception.getMessage());
+        verify(evenementRepository, never()).save(any());
+        verify(roomResourceServiceValidator, never()).annulerReservations(any());
     }
 }

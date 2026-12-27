@@ -1,0 +1,49 @@
+@baseUrl = http://localhost:8095
+@token = REPLACE_WITH_CAMPUS_FIX_ADMIN_ACCESS_TOKEN
+@date = 2026-12-20
+
+### Sante publique (503 si MongoDB indisponible)
+GET {{baseUrl}}/actuator/health
+
+### Profil partage par categorie : remplacer par une categorie existante dans Room & Resource
+POST {{baseUrl}}/api/profils-equipements
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "categorie": "ORDINATEUR",
+  "seuilNormalKwhParHeure": 0.2
+}
+
+### Tous les evenements de la veille dans un seul CSV
+GET {{baseUrl}}/api/bilans-journaliers/csv
+Authorization: Bearer {{token}}
+
+### CSV pour une date explicite ; enregistrer le telechargement et l'importer depuis Swagger
+GET {{baseUrl}}/api/bilans-journaliers/csv?date={{date}}
+Authorization: Bearer {{token}}
+
+### Historique pagine
+GET {{baseUrl}}/api/bilans-journaliers?dateDebut={{date}}&dateFin={{date}}&page=0&size=20
+Authorization: Bearer {{token}}
+
+### Detail d'une journee
+GET {{baseUrl}}/api/bilans-journaliers/{{date}}
+Authorization: Bearer {{token}}
+
+### Filtres pour le futur frontend
+GET {{baseUrl}}/api/bilans-journaliers/{{date}}/lignes?equipementId=101&page=0&size=20
+Authorization: Bearer {{token}}
+
+### Alertes ouvertes
+GET {{baseUrl}}/api/alertes?date={{date}}&statut=OUVERTE
+Authorization: Bearer {{token}}
+
+### Remplacer l'identifiant par celui d'une alerte retournee par l'API
+PATCH {{baseUrl}}/api/alertes/{{date}}:41:101/traiter
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "commentaire": "Analyse verifiee par le responsable. Donnees de consommation simulees."
+}
