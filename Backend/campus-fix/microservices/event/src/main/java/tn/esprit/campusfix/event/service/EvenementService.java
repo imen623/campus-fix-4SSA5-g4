@@ -183,8 +183,10 @@ public class EvenementService {
         evenement.setStatut(StatutEvenement.ANNULE);
         Evenement saved = evenementRepository.save(evenement);
 
-        // Libérer la salle réservée auprès du Room & Resource Service
-        roomResourceServiceValidator.annulerReservations(id);
+        // Libérer la salle : si Room & Resource est indisponible (503), l'annulation est refusée.
+        if (evenement.getSalleId() != null) {
+            roomResourceServiceValidator.annulerReservations(id);
+        }
         return evenementMapper.toResponse(saved);
     }
 }

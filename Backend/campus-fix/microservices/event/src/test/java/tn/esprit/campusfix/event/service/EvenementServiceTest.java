@@ -180,6 +180,20 @@ class EvenementServiceTest {
     }
 
     @Test
+    @DisplayName("Annuler un événement sans salle ne doit pas appeler Room & Resource")
+    void annulerEvenement_SansSalle_AucunAppel() {
+        evenement.setSalleId(null);
+        when(evenementRepository.findById(1L)).thenReturn(Optional.of(evenement));
+        when(evenementRepository.save(evenement)).thenReturn(evenement);
+
+        evenementService.annulerEvenement(1L);
+
+        assertEquals(StatutEvenement.ANNULE, evenement.getStatut());
+        verify(evenementRepository).save(evenement);
+        verifyNoInteractions(roomResourceServiceValidator);
+    }
+
+    @Test
     @DisplayName("Doit refuser l'annulation d'un événement déjà TERMINE")
     void annulerEvenement_StatutTermine_DoitLeverConflictException() {
         // Given
