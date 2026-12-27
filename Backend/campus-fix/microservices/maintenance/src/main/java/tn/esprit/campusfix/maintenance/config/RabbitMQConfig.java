@@ -1,4 +1,4 @@
-package tn.esprit.campusfix.maintenance;
+package tn.esprit.campusfix.maintenance.config;
 
 import org.springframework.amqp.core.*;
 import org.springframework.context.annotation.Bean;
@@ -10,8 +10,14 @@ public class RabbitMQConfig {
     public static final String EXCHANGE_NAME = "ticket.exchange";
     public static final String QUEUE_AFFECTE = "ticket.affecte.queue";
     public static final String QUEUE_CLOTURE = "ticket.cloture.queue";
+    public static final String INTERVENTION_QUEUE = "interventionQueue";
     public static final String ROUTING_KEY_AFFECTE = "ticket.affecte";
     public static final String ROUTING_KEY_CLOTURE = "ticket.cloture";
+
+    @Bean
+    public Queue interventionQueue() {
+        return new Queue(INTERVENTION_QUEUE, true);
+    }
 
     @Bean
     public TopicExchange ticketExchange() {

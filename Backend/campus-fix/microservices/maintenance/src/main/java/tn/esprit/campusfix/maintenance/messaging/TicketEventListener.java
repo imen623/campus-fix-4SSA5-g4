@@ -2,7 +2,7 @@ package tn.esprit.campusfix.maintenance.messaging;
 
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
-import tn.esprit.campusfix.maintenance.RabbitMQConfig;
+import tn.esprit.campusfix.maintenance.config.RabbitMQConfig;
 
 @Component
 public class TicketEventListener {
