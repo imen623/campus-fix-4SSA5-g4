@@ -13,6 +13,7 @@ Le microservice **Event Service** est un composant de la plateforme universitair
   - **Communication Synchrone** : Spring Cloud OpenFeign (`RoomResourceClient` vers le service `room-resource`)
   - **Communication Asynchrone** : Spring Boot RabbitMQ (`spring-boot-starter-rabbitmq`, `TopicExchange`, JSON via `Jackson2JsonMessageConverter`)
 - **Persistance** : Spring Data JPA, Hibernate ORM, MySQL Connector/J
+- **Sécurité** : Spring Security, serveur de ressources OAuth2 (jetons JWT Keycloak)
 - **Validation** : Jakarta Validation (Bean Validation `@Valid`)
 - **Documentation API** : Springdoc OpenAPI 3.2.1 / Swagger UI
 - **Tests** : JUnit 5, Mockito, Spring WebMvcTest, H2 Database (in-memory pour tests)
@@ -28,6 +29,7 @@ Le microservice **Event Service** est un composant de la plateforme universitair
 - **Eureka Server** : sur le port `8761` (non bloquant au démarrage si absent)
 - **Room & Resource Service** : sur le port `8086` (requis uniquement si `salleId` est renseigné lors de la création ou de l'annulation, avec `room.validation.enabled=true`)
 - **RabbitMQ** : instance sur le port `5672` (optionnelle en mode développement)
+- **Keycloak** : sur le port `8180`, realm `campus-fix` (requis pour les endpoints protégés, sauf avec `SECURITY_ENABLED=false`)
 
 ---
 
@@ -53,10 +55,14 @@ Le service se configure via le fichier `src/main/resources/application.propertie
 | `EUREKA_FETCH` | `true` | Récupération de l'annuaire Eureka |
 | `eureka.instance.prefer-ip-address` | `true` | Enregistrement par adresse IP |
 | `ROOM_VALIDATION_ENABLED` | `true` | Réservation synchrone de salle via Feign (`room.validation.enabled`) |
+| `SECURITY_ENABLED` | `true` | Contrôle des jetons et des rôles (`event.security.enabled`) |
+| `KEYCLOAK_ISSUER_URI` | `http://localhost:8180/realms/campus-fix` | Realm Keycloak qui signe les jetons |
+| `KEYCLOAK_AUDIENCE` | `campusfix-api` | Audience attendue dans les jetons |
 | `spring.profiles.active` | `dev` | Profil Spring actif (`dev`, `prod`, `test`) |
 
 ### Comportement non-bloquant au démarrage
 - Si le serveur **Eureka** n'est pas lancé, `event` démarre quand même sur le port `8085`.
+- Si **Keycloak** n'est pas lancé, `event` démarre et les lectures publiques fonctionnent, mais les endpoints protégés sont inutilisables.
 - Si **RabbitMQ** n'est pas accessible lors d'une inscription, l'erreur de publication est journalisée sans faire échouer l'inscription en base.
 - Si vous créez un événement **sans `salleId`** (ou avec `ROOM_VALIDATION_ENABLED=false`), le service fonctionne même sans `room-resource`.
 
@@ -92,6 +98,8 @@ docker run -d -p 8085:8085 \
   -e DB_HOST=host.docker.internal \
   -e RABBITMQ_HOST=host.docker.internal \
   -e EUREKA_SERVER=http://host.docker.internal:8761/eureka/ \
+  -e KEYCLOAK_ISSUER_URI=http://localhost:8180/realms/campus-fix \
+  -e SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI=http://host.docker.internal:8180/realms/campus-fix/protocol/openid-connect/certs \
   --name event-service campusfix-event-service:latest
 ```
 
@@ -102,7 +110,7 @@ docker run -d -p 8085:8085 \
 Une fois le service démarré, accédez à la documentation interactive :
 - **Swagger UI direct** : [http://localhost:8085/swagger-ui.html](http://localhost:8085/swagger-ui.html)
 - **Spécification OpenAPI JSON** : [http://localhost:8085/v3/api-docs](http://localhost:8085/v3/api-docs)
-- **Via le portail unifié API Gateway** : [http://localhost:8089/swagger-ui.html](http://localhost:8089/swagger-ui.html) (définition `Event` sur `/event/v3/api-docs`)
+- **Via le portail unifié API Gateway** : [http://localhost:8089/swagger-ui.html](http://localhost:8089/swagger-ui.html) (définition `Event` sur `/event/v3/api-docs` ; la Gateway demande un jeton, un navigateur seul reçoit donc `401`)
 
 ---
 
@@ -123,6 +131,23 @@ Préfixe de base de l'API : `/api/events` (ou `http://localhost:8089/event/api/e
 | `DELETE` | `/api/events/{id}/registrations/{utilisateurId}` | Annuler l'inscription d'un utilisateur à un événement | **204** No Content, **404** Not Found |
 | `GET` | `/api/events/{id}/registrations` | Lister toutes les participations liées à un événement | **200** OK, **404** Not Found |
 | `GET` | `/api/events/users/{utilisateurId}/registrations` | Lister toutes les participations d'un utilisateur | **200** OK |
+
+---
+
+## 🔐 Sécurité
+
+Event valide les jetons JWT de Keycloak et contrôle les rôles :
+
+| Action | Accès |
+|---|---|
+| Lister et consulter les événements | Public *(un jeton reste demandé via la Gateway)* |
+| Créer, modifier, supprimer, publier, annuler un événement | `RESPONSABLE_EVENEMENT` ou `ADMIN` |
+| S'inscrire, se désinscrire | `ETUDIANT` ou `ADMIN` |
+| Consulter les inscriptions | Tout utilisateur connecté |
+
+Sans jeton valide, un endpoint protégé répond `401` ; avec un rôle insuffisant, `403`. `SECURITY_ENABLED=false` désactive ces contrôles pour le développement.
+
+Détails et commande pour obtenir un jeton : [`docs/SECURITY_EVENT.md`](docs/SECURITY_EVENT.md).
 
 ---
 
@@ -188,4 +213,5 @@ Sous le profil `dev` (actif par défaut), la classe `DevDataLoader` insère auto
 
 - [`event-requests.http`](event-requests.http) : collection compatible IntelliJ HTTP Client (cas nominal + cas d'erreur par endpoint, en direct sur `http://localhost:8085`).
 - [`docs/postman/event-via-gateway.postman_collection.json`](docs/postman/event-via-gateway.postman_collection.json) : collection Postman utilisant la Gateway (`http://localhost:8089/event/api/events`).
+- [`docs/SECURITY_EVENT.md`](docs/SECURITY_EVENT.md) : rôles par endpoint, configuration Keycloak et obtention d'un jeton.
 - [`docs/SCENARIO_TEST_EVENT.md`](docs/SCENARIO_TEST_EVENT.md) : scénario complet de démonstration pas à pas via la Gateway.

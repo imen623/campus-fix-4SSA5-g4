@@ -29,9 +29,17 @@ USER spring:spring
 # Copie du JAR produit par l'étape de build
 COPY --from=build /app/target/event-*.jar app.jar
 
-# Variables d'environnement par défaut
+# Variables d'environnement par défaut, à surcharger avec "docker run -e" ou docker-compose.
+# host.docker.internal désigne le PC hôte (Docker Desktop). Aucun mot de passe n'est défini ici.
+# KEYCLOAK_ISSUER_URI doit rester identique à l'émetteur des jetons (voir docs/SECURITY_EVENT.md, section Docker).
 ENV SERVER_PORT=8085 \
     SPRING_PROFILES_ACTIVE=prod \
+    DB_HOST=host.docker.internal \
+    RABBITMQ_HOST=host.docker.internal \
+    EUREKA_SERVER=http://host.docker.internal:8761/eureka/ \
+    KEYCLOAK_ISSUER_URI=http://localhost:8180/realms/campus-fix \
+    KEYCLOAK_AUDIENCE=campusfix-api \
+    SECURITY_ENABLED=true \
     JAVA_OPTS="-Xms256m -Xmx512m"
 
 EXPOSE 8085
