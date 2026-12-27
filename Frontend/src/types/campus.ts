@@ -220,7 +220,7 @@ export interface PresenceLigne {
 }
 
 export type LostType = 'Perdu' | 'Trouvé';
-export type LostItemStatus = 'En recherche' | 'Disponible' | 'Réclamé' | 'Restitué';
+export type LostItemStatus = 'En recherche' | 'Disponible' | 'Réclamé' | 'Restitué' | 'Fermé' | 'Archivé';
 export type ClaimStatus = 'En attente' | 'Acceptée' | 'Rejetée';
 
 export interface LostItem {
