@@ -88,20 +88,18 @@ Le service se configure via le fichier `src/main/resources/application.propertie
 ```
 *Les tests s'exécutent de façon totalement isolée et autonome grâce à la base de données mémoire H2 et aux mocks Mockito.*
 
-### 3. Construction et exécution Docker
-```bash
-# Construction de l'image multi-stage
-docker build -t campusfix-event-service:latest .
+### 3. Exécution avec Docker Compose
+`docker-compose.yml` lance Event, sa propre base MySQL et RabbitMQ. Eureka, la Gateway, Keycloak et `room-resource` restent lancés sur le PC. Le port `8085` doit être libre.
 
-# Lancement du conteneur
-docker run -d -p 8085:8085 \
-  -e DB_HOST=host.docker.internal \
-  -e RABBITMQ_HOST=host.docker.internal \
-  -e EUREKA_SERVER=http://host.docker.internal:8761/eureka/ \
-  -e KEYCLOAK_ISSUER_URI=http://localhost:8180/realms/campus-fix \
-  -e SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI=http://host.docker.internal:8180/realms/campus-fix/protocol/openid-connect/certs \
-  --name event-service campusfix-event-service:latest
+```powershell
+$env:EVENT_DB_PASSWORD = Read-Host "Mot de passe pour la base"
+docker compose up -d --build
+docker compose ps
 ```
+
+- Le mot de passe n'est écrit dans aucun fichier. Il est enregistré dans la base au premier lancement : réutiliser le même ensuite.
+- Les données sont conservées dans des volumes. `docker compose down` arrête tout sans les effacer.
+- Interface de RabbitMQ : [http://localhost:15672](http://localhost:15672).
 
 ---
 
