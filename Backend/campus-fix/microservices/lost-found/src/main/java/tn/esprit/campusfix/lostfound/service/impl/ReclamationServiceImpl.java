@@ -11,6 +11,7 @@ import tn.esprit.campusfix.lostfound.entity.*;
 import tn.esprit.campusfix.lostfound.exception.BusinessRuleException;
 import tn.esprit.campusfix.lostfound.exception.ResourceAlreadyExistsException;
 import tn.esprit.campusfix.lostfound.exception.ResourceNotFoundException;
+import tn.esprit.campusfix.lostfound.messaging.LostFoundEventProducer;
 import tn.esprit.campusfix.lostfound.repository.DeclarationRepository;
 import tn.esprit.campusfix.lostfound.repository.ReclamationRepository;
 import tn.esprit.campusfix.lostfound.service.ReclamationService;
@@ -25,13 +26,16 @@ public class ReclamationServiceImpl implements ReclamationService {
     private final ReclamationRepository reclamationRepository;
     private final DeclarationRepository declarationRepository;
     private final IntegrationClientService integrationClientService;
+    private final LostFoundEventProducer eventProducer;
 
     public ReclamationServiceImpl(ReclamationRepository reclamationRepository,
                                    DeclarationRepository declarationRepository,
-                                   IntegrationClientService integrationClientService) {
+                                   IntegrationClientService integrationClientService,
+                                  LostFoundEventProducer eventProducer) {
         this.reclamationRepository = reclamationRepository;
         this.declarationRepository = declarationRepository;
         this.integrationClientService = integrationClientService;
+        this.eventProducer = eventProducer;
     }
 
     @Override
@@ -66,7 +70,9 @@ public class ReclamationServiceImpl implements ReclamationService {
                 .statut(StatutReclamation.EN_ATTENTE)
                 .build();
 
-        return toResponseDTO(reclamationRepository.save(reclamation));
+        reclamation = reclamationRepository.save(reclamation);
+        eventProducer.publishReclamationCreated(reclamation);
+        return toResponseDTO(reclamation);
     }
 
     @Override
@@ -86,6 +92,12 @@ public class ReclamationServiceImpl implements ReclamationService {
             throw new BusinessRuleException("Une réclamation déjà acceptée ne peut plus changer de statut.");
         }
 
+        if (request.getStatut() == StatutReclamation.EN_ATTENTE
+                && reclamation.getDeclaration().getStatut() != StatutDeclaration.EN_ATTENTE) {
+            throw new BusinessRuleException("Impossible de remettre en attente une réclamation sur une déclaration au statut "
+                    + reclamation.getDeclaration().getStatut() + ".");
+        }
+
         // Rule 4: When a reclamation is ACCEPTEE, the declaration becomes RESOLU
         // and other pending reclamations are rejected
         if (request.getStatut() == StatutReclamation.ACCEPTEE) {
@@ -97,6 +109,7 @@ public class ReclamationServiceImpl implements ReclamationService {
             // Mark declaration as resolved
             declaration.setStatut(StatutDeclaration.RESOLU);
             declarationRepository.save(declaration);
+            eventProducer.publishObjetRestitue(declaration, reclamation);
 
             // Reject all other pending reclamations
             List<Reclamation> others = reclamationRepository.findByDeclarationIdAndStatut(

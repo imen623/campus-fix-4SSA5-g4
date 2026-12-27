@@ -15,6 +15,7 @@ import tn.esprit.campusfix.lostfound.dto.response.ReclamationResponseDTO;
 import tn.esprit.campusfix.lostfound.entity.*;
 import tn.esprit.campusfix.lostfound.exception.BusinessRuleException;
 import tn.esprit.campusfix.lostfound.exception.ResourceAlreadyExistsException;
+import tn.esprit.campusfix.lostfound.messaging.LostFoundEventProducer;
 import tn.esprit.campusfix.lostfound.repository.DeclarationRepository;
 import tn.esprit.campusfix.lostfound.repository.ReclamationRepository;
 import tn.esprit.campusfix.lostfound.service.impl.ReclamationServiceImpl;
@@ -38,6 +39,9 @@ class ReclamationServiceTest {
 
     @Mock
     private IntegrationClientService integrationClientService;
+
+    @Mock
+    private LostFoundEventProducer eventProducer;
 
     @InjectMocks
     private ReclamationServiceImpl reclamationService;

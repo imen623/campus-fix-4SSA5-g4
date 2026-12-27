@@ -13,4 +13,5 @@ public class UserDTO {
     private String prenom;
     private String email;
     private String role;
+    private String statut;
 }
