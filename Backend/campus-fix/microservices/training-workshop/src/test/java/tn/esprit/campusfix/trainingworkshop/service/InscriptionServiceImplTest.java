@@ -32,6 +32,7 @@ import tn.esprit.campusfix.trainingworkshop.entities.StatutInscription;
 import tn.esprit.campusfix.trainingworkshop.entities.StatutSession;
 import tn.esprit.campusfix.trainingworkshop.exception.BusinessValidationException;
 import tn.esprit.campusfix.trainingworkshop.exception.ConflictException;
+import tn.esprit.campusfix.trainingworkshop.messaging.TrainingEventProducer;
 import tn.esprit.campusfix.trainingworkshop.repository.InscriptionRepository;
 import tn.esprit.campusfix.trainingworkshop.repository.SessionRepository;
 
@@ -46,6 +47,9 @@ class InscriptionServiceImplTest {
 
     @Mock
     private IntegrationService integrationService;
+
+    @Mock
+    private TrainingEventProducer trainingEventProducer;
 
     @InjectMocks
     private InscriptionServiceImpl inscriptionService;
@@ -96,6 +100,7 @@ class InscriptionServiceImplTest {
         assertEquals(StatutInscription.CONFIRMEE, response.getStatut());
         assertEquals(2, session.getNbInscrits());
         assertEquals(StatutSession.COMPLETE, session.getStatut());
+        verify(trainingEventProducer).publishInscriptionCreated(any(Inscription.class));
     }
 
     @Test
@@ -165,6 +170,8 @@ class InscriptionServiceImplTest {
         assertEquals(2, session.getNbInscrits());
         assertEquals(StatutSession.COMPLETE, session.getStatut());
         verify(inscriptionRepository).save(waiting);
+        verify(trainingEventProducer).publishInscriptionCancelled(confirmed);
+        verify(trainingEventProducer).publishInscriptionPromoted(waiting);
     }
 
     @Test
