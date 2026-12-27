@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,7 +21,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
-import tn.esprit.campusfix.event.dto.ErrorResponse;
 import tn.esprit.campusfix.event.dto.EvenementRequest;
 import tn.esprit.campusfix.event.dto.EvenementResponse;
 import tn.esprit.campusfix.event.entity.StatutEvenement;
@@ -49,9 +49,9 @@ public class EvenementController {
             @ApiResponse(responseCode = "201", description = "Événement créé avec succès",
                     content = @Content(schema = @Schema(implementation = EvenementResponse.class))),
             @ApiResponse(responseCode = "400", description = "Données invalides ou salle introuvable",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class))),
             @ApiResponse(responseCode = "503", description = "Service de reservation de salle indisponible",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
     })
     public ResponseEntity<EvenementResponse> creerEvenement(@Valid @RequestBody EvenementRequest request) {
         EvenementResponse response = evenementService.creerEvenement(request);
@@ -80,7 +80,7 @@ public class EvenementController {
             @ApiResponse(responseCode = "200", description = "Événement trouvé",
                     content = @Content(schema = @Schema(implementation = EvenementResponse.class))),
             @ApiResponse(responseCode = "404", description = "Événement introuvable",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
     })
     public ResponseEntity<EvenementResponse> obtenirEvenementParId(
             @Parameter(description = "Identifiant de l'événement") @PathVariable Long id) {
@@ -94,13 +94,13 @@ public class EvenementController {
             @ApiResponse(responseCode = "200", description = "Événement modifié avec succès",
                     content = @Content(schema = @Schema(implementation = EvenementResponse.class))),
             @ApiResponse(responseCode = "400", description = "Données de modification invalides",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class))),
             @ApiResponse(responseCode = "404", description = "Événement introuvable",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-            @ApiResponse(responseCode = "409", description = "Événement au statut TERMINE ou ANNULE non modifiable",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "409", description = "Événement au statut TERMINE ou ANNULE non modifiable, ou nouvelle salle indisponible",
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class))),
             @ApiResponse(responseCode = "503", description = "Service de reservation de salle indisponible",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
     })
     public ResponseEntity<EvenementResponse> modifierEvenement(
             @Parameter(description = "Identifiant de l'événement") @PathVariable Long id,
@@ -110,11 +110,13 @@ public class EvenementController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Supprimer un événement", description = "Supprime définitivement un événement")
+    @Operation(summary = "Supprimer un événement", description = "Supprime définitivement un événement et libère la salle réservée")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "204", description = "Événement supprimé avec succès"),
             @ApiResponse(responseCode = "404", description = "Événement introuvable",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "503", description = "Service de reservation de salle indisponible",
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
     })
     public ResponseEntity<Void> supprimerEvenement(
             @Parameter(description = "Identifiant de l'événement") @PathVariable Long id) {
@@ -128,9 +130,9 @@ public class EvenementController {
             @ApiResponse(responseCode = "200", description = "Événement publié avec succès",
                     content = @Content(schema = @Schema(implementation = EvenementResponse.class))),
             @ApiResponse(responseCode = "404", description = "Événement introuvable",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class))),
             @ApiResponse(responseCode = "409", description = "Conflit : statut actuel incompatible pour la publication",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
     })
     public ResponseEntity<EvenementResponse> publierEvenement(
             @Parameter(description = "Identifiant de l'événement") @PathVariable Long id) {
@@ -144,9 +146,9 @@ public class EvenementController {
             @ApiResponse(responseCode = "200", description = "Événement annulé avec succès",
                     content = @Content(schema = @Schema(implementation = EvenementResponse.class))),
             @ApiResponse(responseCode = "404", description = "Événement introuvable",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class))),
             @ApiResponse(responseCode = "409", description = "Conflit : événement déjà terminé",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
     })
     public ResponseEntity<EvenementResponse> annulerEvenement(
             @Parameter(description = "Identifiant de l'événement") @PathVariable Long id) {

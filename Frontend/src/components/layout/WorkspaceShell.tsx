@@ -35,7 +35,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
     { key: 'maintenance', label: 'Maintenance', icon: Wrench },
     { key: 'interventions', label: 'Interventions', icon: ClipboardCheck },
     { key: 'resources', label: 'Salles et équipements', icon: DoorOpen },
-    { key: 'events', label: 'Événements et clubs', icon: CalendarDays },
+    { key: 'events', label: 'Événements', icon: CalendarDays },
     { key: 'trainings', label: 'Formations', icon: GraduationCap },
     { key: 'lostfound', label: 'Objets perdus et trouvés', icon: PackageSearch },
     { key: 'green-campus', label: 'Green Campus', icon: Leaf },

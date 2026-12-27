@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,7 +18,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
-import tn.esprit.campusfix.event.dto.ErrorResponse;
 import tn.esprit.campusfix.event.dto.ParticipationRequest;
 import tn.esprit.campusfix.event.dto.ParticipationResponse;
 import tn.esprit.campusfix.event.service.ParticipationService;
@@ -45,11 +45,11 @@ public class ParticipationController {
             @ApiResponse(responseCode = "201", description = "Inscription réussie",
                     content = @Content(schema = @Schema(implementation = ParticipationResponse.class))),
             @ApiResponse(responseCode = "400", description = "Données d'inscription invalides",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class))),
             @ApiResponse(responseCode = "404", description = "Événement introuvable",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class))),
             @ApiResponse(responseCode = "409", description = "Conflit : événement non publié, capacité atteinte ou double inscription",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
     })
     public ResponseEntity<ParticipationResponse> inscrire(
             @Parameter(description = "Identifiant de l'événement") @PathVariable Long id,
@@ -67,7 +67,7 @@ public class ParticipationController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "204", description = "Inscription annulée avec succès"),
             @ApiResponse(responseCode = "404", description = "Événement ou participation introuvable",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
     })
     public ResponseEntity<Void> annulerInscription(
             @Parameter(description = "Identifiant de l'événement") @PathVariable Long id,
@@ -81,7 +81,7 @@ public class ParticipationController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Liste des participants récupérée avec succès"),
             @ApiResponse(responseCode = "404", description = "Événement introuvable",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
     })
     public ResponseEntity<List<ParticipationResponse>> listerParticipantsEvenement(
             @Parameter(description = "Identifiant de l'événement") @PathVariable Long id) {
