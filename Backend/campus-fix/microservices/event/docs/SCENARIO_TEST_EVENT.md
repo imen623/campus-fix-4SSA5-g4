@@ -226,8 +226,8 @@ Le compte de service doit avoir le rôle `ADMIN`, qui permet toutes les étapes.
   ```
 - **Résultat attendu :**
   - Sur `$eventId` : **`200 OK`** avec les détails de `"Demo Hackathon Campus"`.
-  - Sur `999999` : **`404 Not Found`** avec JSON uniforme `ErrorResponse` :
-    - `status`: `404`, `error`: `"Not Found"`, `message`: `"Événement introuvable avec l'identifiant 999999"`, `path`: `"/api/events/999999"`.
+  - Sur `999999` : **`404 Not Found`** au format Problem Details :
+    - `status`: `404`, `title`: `"Not Found"`, `detail`: `"Événement introuvable avec l'identifiant 999999"`, `instance`: `"/api/events/999999"`.
 
 ---
 
@@ -280,7 +280,7 @@ Le compte de service doit avoir le rôle `ADMIN`, qui permet toutes les étapes.
   }
   ```
 - **Résultat attendu :** **`400 Bad Request`** avec :
-  - `message`: `"Échec de validation des données fournies"`
+  - `detail`: `"Échec de validation des données fournies"`
   - `errors`: map listant `titre`, `dateFinAfterDateDebut` et `capaciteMax`.
 
 ---
@@ -305,7 +305,7 @@ Le compte de service doit avoir le rôle `ADMIN`, qui permet toutes les étapes.
   }
   ```
 - **Résultat attendu :** **`409 Conflict`** :
-  - `message`: `"Impossible de s'inscrire : l'événement n'est pas au statut PUBLIE (statut actuel : BROUILLON)"`
+  - `detail`: `"Impossible de s'inscrire : l'événement n'est pas au statut PUBLIE (statut actuel : BROUILLON)"`
 
 ---
 
@@ -362,7 +362,7 @@ Le compte de service doit avoir le rôle `ADMIN`, qui permet toutes les étapes.
   }
   ```
 - **Résultat attendu :** **`409 Conflict`** :
-  - `message`: `"L'utilisateur 101 est déjà inscrit à cet événement."`
+  - `detail`: `"L'utilisateur 101 est déjà inscrit à cet événement."`
 
 ---
 
@@ -387,7 +387,7 @@ Le compte de service doit avoir le rôle `ADMIN`, qui permet toutes les étapes.
   }
   ```
 - **Résultat attendu :** **`409 Conflict`** :
-  - `message`: `"La capacité maximale de l'événement (1 places) est atteinte."`
+  - `detail`: `"La capacité maximale de l'événement (1 places) est atteinte."`
 
 ---
 
@@ -455,7 +455,7 @@ Le compte de service doit avoir le rôle `ADMIN`, qui permet toutes les étapes.
   }
   ```
 - **Résultat attendu :** **`409 Conflict`** :
-  - `message`: `"Impossible de modifier un événement avec le statut ANNULE"`
+  - `detail`: `"Impossible de modifier un événement avec le statut ANNULE"`
 
 ---
 

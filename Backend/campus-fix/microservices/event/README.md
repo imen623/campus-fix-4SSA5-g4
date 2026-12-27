@@ -168,6 +168,8 @@ Détails et commande pour obtenir un jeton : [`docs/SECURITY_EVENT.md`](docs/SEC
    - La double inscription d'un même utilisateur est strictement interdite (`409 Conflict`).
    - Si un utilisateur préalablement annulé se réinscrit, son statut repasse à `INSCRIT` et sa date de participation est actualisée.
 
+3. **Format des erreurs** : toutes les erreurs métier et de validation suivent le format **Problem Details** (`application/problem+json`) : `title`, `status`, `detail`, `instance`. Une erreur de validation ajoute `errors`, avec le message de chaque champ refusé.
+
 ---
 
 ## 📡 Communications Inter-Services
