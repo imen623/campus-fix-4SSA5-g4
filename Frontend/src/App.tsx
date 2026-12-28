@@ -10,6 +10,7 @@ import { DashboardView } from './components/modules/DashboardView';
 import { EventsModule } from './components/modules/EventsModule';
 import { GreenCampusModule } from './components/modules/GreenCampusModule';
 import { InterventionsModule } from './components/modules/InterventionsModule';
+import { ResourcesModule } from './components/modules/ResourcesModule';
 import { TrainingsModule } from './components/modules/TrainingsModule';
 import { UsersModule } from './components/modules/UsersModule';
 import { LoginPage, RegisterPage } from './components/public/AuthPages';
@@ -19,7 +20,6 @@ import type { ModuleKey } from './types/campus';
 
 const PENDING_MODULES: Partial<Record<ModuleKey, string>> = {
   maintenance: 'Maintenance',
-  resources: 'Salles et équipements',
   lostfound: 'Objets perdus et trouvés',
 };
 
@@ -40,6 +40,8 @@ function CampusRouter() {
         return <UsersModule />;
       case 'interventions':
         return hasRole('TECHNICIEN', 'RESPONSABLE_MAINTENANCE', 'ADMIN') ? <InterventionsModule /> : <DashboardView />;
+      case 'resources':
+        return <ResourcesModule />;
       case 'events':
         return <EventsModule />;
       case 'trainings':

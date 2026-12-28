@@ -1,13 +1,34 @@
-import React, { useEffect, useState } from 'react';
-import { Check, Eye, LayoutGrid, List, Pencil, Plus, Trash2, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  CalendarClock,
+  Check,
+  Eye,
+  LayoutGrid,
+  List,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useCampus } from '../../context/CampusContext';
 import {
-  Reservation,
+  RESERVATION_STATUS_LABELS,
+  RESSOURCE_STATUS_LABELS,
+  RESSOURCE_TYPE_LABELS,
+  ReservationForm,
+  ReservationResponse,
   ReservationStatus,
-  Resource,
-  ResourceStatus,
-  ResourceType,
-} from '../../types/campus';
+  RessourceForm,
+  RessourceResponse,
+  RessourceStatus,
+  RessourceType,
+  roomResourceApi,
+  roomResourceErrorMessage,
+  toReservationRequest,
+  toRessourceRequest,
+} from '../../lib/roomResourceApi';
 import {
   ConfirmModal,
   EmptyState,
@@ -21,188 +42,438 @@ import {
   inputCls,
 } from '../ui/CommonUI';
 
-const RES_TYPES: ResourceType[] = ['Salle', 'Équipement'];
-const RES_STATUSES: ResourceStatus[] = ['Disponible', 'Occupée', 'En maintenance', 'Hors service'];
+const RES_TYPES: RessourceType[] = ['SALLE', 'EQUIPEMENT'];
+const RES_STATUSES: RessourceStatus[] = ['ACTIVE', 'EN_MAINTENANCE', 'INACTIVE'];
+const RSV_STATUSES: ReservationStatus[] = ['EN_ATTENTE', 'CONFIRMEE', 'REFUSEE', 'ANNULEE'];
+
+const panelCls = 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl';
+const secondaryBtnCls =
+  'inline-flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer';
+const primaryBtnCls =
+  'inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer';
+
+const emptyRessourceForm = (): RessourceForm => ({
+  nom: '',
+  type: 'SALLE',
+  categorie: 'Salle de cours',
+  description: '',
+  localisation: '',
+  capacite: '20',
+  codeInventaire: '',
+  statut: 'ACTIVE',
+});
+
+const formatDate = (value: string) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+};
+
+function defaultSlot(): { debut: string; fin: string } {
+  const start = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  start.setMinutes(0, 0, 0);
+  start.setHours(Math.max(9, start.getHours()));
+  const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
+  const toLocalInput = (d: Date) => {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+  return { debut: toLocalInput(start), fin: toLocalInput(end) };
+}
+
+function ErrorAlert({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  return (
+    <div
+      role="alert"
+      className="flex items-start gap-2.5 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 px-4 py-3 text-sm text-rose-800 dark:text-rose-200"
+    >
+      <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+      <span className="flex-1">{message}</span>
+      {onRetry && (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="text-xs font-medium underline shrink-0 cursor-pointer"
+        >
+          Réessayer
+        </button>
+      )}
+    </div>
+  );
+}
 
 export function ResourcesModule() {
-  const {
-    currentUser,
-    users,
-    resources,
-    setResources,
-    reservations,
-    setReservations,
-    events,
-    getUserName,
-    getResourceName,
-    getEventTitle,
-    showToast,
-    requestedTab,
-    setRequestedTab,
-  } = useCampus();
+  const { profile, users, hasRole, showToast, requestedTab, setRequestedTab } = useCampus();
 
-  const role = currentUser.role;
-  const isTech = role === 'TECHNICIEN';
-  const canManageResources = role === 'RESPONSABLE_MAINTENANCE' || role === 'ADMIN';
-  const canManageReservations =
-    role === 'RESPONSABLE_MAINTENANCE' || role === 'RESPONSABLE_EVENEMENT' || role === 'ADMIN';
+  const canManageResources = hasRole('RESPONSABLE_MAINTENANCE', 'ADMIN');
+  const canManageReservations = hasRole('RESPONSABLE_MAINTENANCE', 'RESPONSABLE_EVENEMENT', 'ADMIN');
+  const isTechOnly = hasRole('TECHNICIEN') && !canManageResources && !canManageReservations;
+  const userId = profile && /^[1-9]\d*$/.test(profile.id) ? Number(profile.id) : null;
 
   const [activeTab, setActiveTab] = useState<string>('catalog');
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
 
-  useEffect(() => {
-    if (requestedTab) {
-      setActiveTab(requestedTab);
-      setRequestedTab(null);
-    }
-  }, [requestedTab, setRequestedTab]);
+  const [resources, setResources] = useState<RessourceResponse[]>([]);
+  const [resourcesLoading, setResourcesLoading] = useState(true);
+  const [resourcesError, setResourcesError] = useState('');
 
-  // Filters
+  const [reservations, setReservations] = useState<ReservationResponse[]>([]);
+  const [reservationsLoading, setReservationsLoading] = useState(false);
+  const [reservationsError, setReservationsError] = useState('');
+
+  const [busy, setBusy] = useState(false);
+
+  // Filters (catalogue / ressources)
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [catFilter, setCatFilter] = useState('');
   const [locFilter, setLocFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [rsvStatusFilter, setRsvStatusFilter] = useState('');
   const [page, setPage] = useState(1);
 
-  // Modals
-  const [detailRes, setDetailRes] = useState<Resource | null>(null);
+  // Availability check filter
+  const [availDebut, setAvailDebut] = useState('');
+  const [availFin, setAvailFin] = useState('');
+  const [availFilterActive, setAvailFilterActive] = useState(false);
+  const [availIds, setAvailIds] = useState<Set<number> | null>(null);
+  const [availError, setAvailError] = useState('');
+  const [availLoading, setAvailLoading] = useState(false);
+
+  // Resource Modals
+  const [detailRes, setDetailRes] = useState<RessourceResponse | null>(null);
   const [resFormOpen, setResFormOpen] = useState(false);
-  const [editingRes, setEditingRes] = useState<Resource | null>(null);
-  const [deleteRes, setDeleteRes] = useState<Resource | null>(null);
-  const [resForm, setResForm] = useState<Omit<Resource, 'id'>>({
-    nom: '',
-    type: 'Salle',
-    categorie: 'Salle de cours',
-    description: '',
-    localisation: '',
-    capacite: 20,
-    codeInventaire: '',
-    statut: 'Disponible',
-  });
+  const [editingRes, setEditingRes] = useState<RessourceResponse | null>(null);
+  const [deleteRes, setDeleteRes] = useState<RessourceResponse | null>(null);
+  const [resForm, setResForm] = useState<RessourceForm>(emptyRessourceForm);
+  const [resFormError, setResFormError] = useState('');
 
-  // Reservation Form Modal
+  // Reservation Modals
   const [rsvFormOpen, setRsvFormOpen] = useState(false);
-  const [detailRsv, setDetailRsv] = useState<Reservation | null>(null);
-  const [rsvForm, setRsvForm] = useState({
-    resourceIds: [] as string[],
-    dateDebut: '2026-12-09 09:00',
-    dateFin: '2026-12-09 11:00',
-    motif: '',
-    userId: currentUser.id,
-    eventId: '',
+  const [detailRsv, setDetailRsv] = useState<ReservationResponse | null>(null);
+  const [rsvForm, setRsvForm] = useState<ReservationForm>(() => {
+    const slot = defaultSlot();
+    return {
+      ressourceIds: [],
+      dateDebut: slot.debut,
+      dateFin: slot.fin,
+      motif: '',
+      userId: '',
+      eventId: '',
+    };
   });
+  const [rsvFormError, setRsvFormError] = useState('');
 
-  const categories = Array.from(new Set(resources.map((r) => r.categorie)));
-  const locations = Array.from(new Set(resources.map((r) => r.localisation)));
+  const loadResources = useCallback(async (signal?: AbortSignal) => {
+    setResourcesLoading(true);
+    try {
+      const list = await roomResourceApi.listRessources(undefined, signal);
+      if (signal?.aborted) return;
+      setResources([...list].sort((a, b) => a.nom.localeCompare(b.nom)));
+      setResourcesError('');
+    } catch (reason) {
+      if (!signal?.aborted) setResourcesError(roomResourceErrorMessage(reason));
+    } finally {
+      if (!signal?.aborted) setResourcesLoading(false);
+    }
+  }, []);
 
-  const filteredResources = resources.filter((r) => {
+  const loadReservations = useCallback(async (signal?: AbortSignal) => {
+    if (isTechOnly && !canManageReservations) return;
+    if (!canManageReservations && userId === null) {
+      setReservations([]);
+      setReservationsError('');
+      return;
+    }
+    setReservationsLoading(true);
+    try {
+      const list = canManageReservations
+        ? await roomResourceApi.listReservations(undefined, signal)
+        : await roomResourceApi.listReservationsByUser(userId as number, signal);
+      if (signal?.aborted) return;
+      setReservations([...list].sort((a, b) => b.dateDebut.localeCompare(a.dateDebut)));
+      setReservationsError('');
+    } catch (reason) {
+      if (!signal?.aborted) setReservationsError(roomResourceErrorMessage(reason));
+    } finally {
+      if (!signal?.aborted) setReservationsLoading(false);
+    }
+  }, [canManageReservations, isTechOnly, userId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadResources(controller.signal);
+    return () => controller.abort();
+  }, [loadResources]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadReservations(controller.signal);
+    return () => controller.abort();
+  }, [loadReservations]);
+
+  useEffect(() => {
+    if (!requestedTab) return;
+    const valid = [
+      'catalog',
+      ...(!isTechOnly ? ['my-reservations'] : []),
+      ...(canManageResources ? ['manage-resources'] : []),
+      ...(canManageReservations ? ['manage-reservations'] : []),
+    ];
+    if (valid.includes(requestedTab)) setActiveTab(requestedTab);
+    setRequestedTab(null);
+  }, [requestedTab, isTechOnly, canManageResources, canManageReservations, setRequestedTab]);
+
+  const userName = (id: number) => {
+    const found = [profile, ...users].find((u) => u && Number(u.id) === id);
+    return (found && `${found.prenom} ${found.nom}`.trim()) || `Utilisateur #${id}`;
+  };
+
+  const myReservations = useMemo(
+    () => (userId === null ? [] : reservations.filter((r) => r.userId === userId)),
+    [reservations, userId],
+  );
+
+  const categories = useMemo(
+    () => Array.from(new Set(resources.map((r) => r.categorie))).sort(),
+    [resources],
+  );
+  const locations = useMemo(
+    () => Array.from(new Set(resources.map((r) => r.localisation))).sort(),
+    [resources],
+  );
+
+  const filteredResources = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const matchesSearch =
-      !q ||
-      r.nom.toLowerCase().includes(q) ||
-      r.codeInventaire.toLowerCase().includes(q) ||
-      r.localisation.toLowerCase().includes(q);
-    const matchesType = !typeFilter || r.type === typeFilter;
-    const matchesCat = !catFilter || r.categorie === catFilter;
-    const matchesLoc = !locFilter || r.localisation === locFilter;
-    const matchesStatus = !statusFilter || r.statut === statusFilter;
-    return matchesSearch && matchesType && matchesCat && matchesLoc && matchesStatus;
-  });
+    return resources.filter((r) => {
+      const matchesSearch =
+        !q ||
+        r.nom.toLowerCase().includes(q) ||
+        (r.codeInventaire ?? '').toLowerCase().includes(q) ||
+        r.localisation.toLowerCase().includes(q);
+      const matchesType = !typeFilter || r.type === typeFilter;
+      const matchesCat = !catFilter || r.categorie === catFilter;
+      const matchesLoc = !locFilter || r.localisation === locFilter;
+      const matchesStatus = !statusFilter || r.statut === statusFilter;
+      const matchesAvail = !availFilterActive || !availIds || availIds.has(r.id);
+      return matchesSearch && matchesType && matchesCat && matchesLoc && matchesStatus && matchesAvail;
+    });
+  }, [resources, search, typeFilter, catFilter, locFilter, statusFilter, availFilterActive, availIds]);
 
   const pageSize = 6;
   const paginatedRes = filteredResources.slice((page - 1) * pageSize, page * pageSize);
 
+  const displayedReservations = useMemo(() => {
+    const baseList = activeTab === 'my-reservations' ? myReservations : reservations;
+    return baseList.filter((r) => !rsvStatusFilter || r.statut === rsvStatusFilter);
+  }, [activeTab, myReservations, reservations, rsvStatusFilter]);
+
   const tabs = [
     { id: 'catalog', label: 'Ressources', count: resources.length },
-    ...(!isTech
-      ? [
-          {
-            id: 'my-reservations',
-            label: 'Mes réservations',
-            count: reservations.filter((r) => r.userId === currentUser.id).length,
-          },
-        ]
-      : []),
+    ...(!isTechOnly ? [{ id: 'my-reservations', label: 'Mes réservations', count: myReservations.length }] : []),
     ...(canManageResources ? [{ id: 'manage-resources', label: 'Gestion des ressources' }] : []),
     ...(canManageReservations
       ? [{ id: 'manage-reservations', label: 'Gestion des réservations', count: reservations.length }]
       : []),
   ];
 
-  const openReserveModal = (preselectedId?: string) => {
+  async function refreshAll() {
+    await Promise.all([loadResources(), loadReservations()]);
+  }
+
+  async function handleCheckAvailability(e: React.FormEvent) {
+    e.preventDefault();
+    if (!availDebut || !availFin) {
+      setAvailError('Veuillez renseigner une date de début et une date de fin.');
+      return;
+    }
+    setAvailLoading(true);
+    setAvailError('');
+    try {
+      const available = await roomResourceApi.listAvailableRessources(availDebut, availFin);
+      setAvailIds(new Set(available.map((r) => r.id)));
+      setAvailFilterActive(true);
+      setPage(1);
+      showToast('info', `${available.length} ressource(s) disponible(s) sur cette période.`);
+    } catch (reason) {
+      setAvailError(roomResourceErrorMessage(reason));
+      setAvailFilterActive(false);
+      setAvailIds(null);
+    } finally {
+      setAvailLoading(false);
+    }
+  }
+
+  function clearAvailabilityFilter() {
+    setAvailFilterActive(false);
+    setAvailIds(null);
+    setAvailError('');
+    setAvailDebut('');
+    setAvailFin('');
+    setPage(1);
+  }
+
+  function openResourceForm(resource: RessourceResponse | null) {
+    setEditingRes(resource);
+    setResFormError('');
+    setResForm(
+      resource
+        ? {
+            nom: resource.nom,
+            type: resource.type,
+            categorie: resource.categorie,
+            description: resource.description ?? '',
+            localisation: resource.localisation,
+            capacite: resource.capacite != null ? String(resource.capacite) : '',
+            codeInventaire: resource.codeInventaire ?? '',
+            statut: resource.statut,
+          }
+        : emptyRessourceForm(),
+    );
+    setResFormOpen(true);
+  }
+
+  async function handleSaveResource(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setResFormError('');
+    try {
+      const body = toRessourceRequest(resForm);
+      if (editingRes) {
+        await roomResourceApi.updateRessource(editingRes.id, body);
+        showToast('success', `Ressource « ${body.nom} » mise à jour.`);
+      } else {
+        await roomResourceApi.createRessource(body);
+        showToast('success', `Ressource « ${body.nom} » ajoutée.`);
+      }
+      setResFormOpen(false);
+      await loadResources();
+    } catch (reason) {
+      setResFormError(roomResourceErrorMessage(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteResource() {
+    if (!deleteRes || busy) return;
+    setBusy(true);
+    try {
+      await roomResourceApi.deleteRessource(deleteRes.id);
+      showToast('success', `Ressource « ${deleteRes.nom} » supprimée.`);
+      await loadResources();
+    } catch (reason) {
+      showToast('error', roomResourceErrorMessage(reason));
+    } finally {
+      setBusy(false);
+      setDeleteRes(null);
+    }
+  }
+
+  async function handleChangeResourceStatus(resource: RessourceResponse, statut: RessourceStatus) {
+    if (busy || resource.statut === statut) return;
+    setBusy(true);
+    try {
+      await roomResourceApi.updateRessourceStatus(resource.id, statut);
+      showToast('success', `« ${resource.nom} » est maintenant ${RESSOURCE_STATUS_LABELS[statut]}.`);
+      await loadResources();
+    } catch (reason) {
+      showToast('error', roomResourceErrorMessage(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openReserveModal(preselectedId?: number) {
+    const slot = defaultSlot();
+    const initialDebut = availFilterActive && availDebut ? availDebut : slot.debut;
+    const initialFin = availFilterActive && availFin ? availFin : slot.fin;
+    setRsvFormError('');
     setRsvForm({
-      resourceIds: preselectedId ? [preselectedId] : resources[0] ? [resources[0].id] : [],
-      dateDebut: '2026-12-09 09:00',
-      dateFin: '2026-12-09 11:00',
+      ressourceIds:
+        preselectedId !== undefined
+          ? [preselectedId]
+          : resources.find((r) => r.statut === 'ACTIVE')
+            ? [resources.find((r) => r.statut === 'ACTIVE')!.id]
+            : [],
+      dateDebut: initialDebut,
+      dateFin: initialFin,
       motif: '',
-      userId: currentUser.id,
+      userId: userId !== null ? String(userId) : '',
       eventId: '',
     });
     setRsvFormOpen(true);
-  };
+  }
 
-  const toggleResourceInRsv = (id: string) => {
+  const toggleResourceInRsv = (id: number) => {
     setRsvForm((prev) => ({
       ...prev,
-      resourceIds: prev.resourceIds.includes(id)
-        ? prev.resourceIds.filter((x) => x !== id)
-        : [...prev.resourceIds, id],
+      ressourceIds: prev.ressourceIds.includes(id)
+        ? prev.ressourceIds.filter((x) => x !== id)
+        : [...prev.ressourceIds, id],
     }));
   };
 
-  const handleSaveReservation = (e: React.FormEvent) => {
+  async function handleSaveReservation(e: React.FormEvent) {
     e.preventDefault();
-    if (rsvForm.resourceIds.length === 0 || !rsvForm.motif.trim()) {
-      showToast('error', 'Veuillez sélectionner au moins une ressource et préciser le motif.');
-      return;
+    if (busy) return;
+    setBusy(true);
+    setRsvFormError('');
+    try {
+      const body = toReservationRequest(rsvForm);
+      await roomResourceApi.createReservation(body);
+      setRsvFormOpen(false);
+      showToast('success', 'Demande de réservation enregistrée (En attente).');
+      await loadReservations();
+    } catch (reason) {
+      setRsvFormError(roomResourceErrorMessage(reason));
+    } finally {
+      setBusy(false);
     }
-    const created: Reservation = {
-      id: `rsv-${Date.now()}`,
-      resourceIds: rsvForm.resourceIds,
-      userId: rsvForm.userId,
-      dateDebut: rsvForm.dateDebut,
-      dateFin: rsvForm.dateFin,
-      motif: rsvForm.motif.trim(),
-      statut: 'En attente',
-      eventId: rsvForm.eventId || undefined,
-    };
-    setReservations((prev) => [created, ...prev]);
-    setRsvFormOpen(false);
-    showToast('success', 'Demande de réservation enregistrée.');
-  };
+  }
 
-  const updateReservationStatus = (id: string, statut: ReservationStatus) => {
-    setReservations((prev) => prev.map((r) => (r.id === id ? { ...r, statut } : r)));
-    showToast('success', `Réservation marquée comme « ${statut} ».`);
-  };
-
-  const handleSaveResource = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!resForm.nom.trim() || !resForm.codeInventaire.trim() || !resForm.localisation.trim()) {
-      showToast('error', 'Veuillez remplir le nom, le code inventaire et la localisation.');
-      return;
+  async function handleReservationStatus(id: number, statut: ReservationStatus) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (statut === 'ANNULEE') {
+        await roomResourceApi.cancelReservation(id);
+      } else {
+        await roomResourceApi.updateReservationStatus(id, statut);
+      }
+      showToast('success', `Réservation marquée comme « ${RESERVATION_STATUS_LABELS[statut]} ».`);
+      await loadReservations();
+    } catch (reason) {
+      showToast('error', roomResourceErrorMessage(reason));
+    } finally {
+      setBusy(false);
     }
-    if (editingRes) {
-      setResources((prev) =>
-        prev.map((r) => (r.id === editingRes.id ? { ...resForm, id: editingRes.id } : r))
-      );
-      showToast('success', `Ressource ${resForm.nom} mise à jour.`);
-    } else {
-      const created: Resource = { ...resForm, id: `res-${Date.now()}` };
-      setResources((prev) => [created, ...prev]);
-      showToast('success', `Ressource ${resForm.nom} ajoutée.`);
-    }
-    setResFormOpen(false);
-  };
-
-  const displayedReservations =
-    activeTab === 'my-reservations'
-      ? reservations.filter((r) => r.userId === currentUser.id)
-      : reservations;
+  }
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="font-display text-xl font-bold text-slate-900 dark:text-slate-100">
+            Salles et équipements
+          </h2>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            Consultez l’inventaire, vérifiez les disponibilités et gérez les réservations.
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={resourcesLoading || reservationsLoading || busy}
+          onClick={() => void refreshAll()}
+          className={secondaryBtnCls}
+        >
+          <RefreshCw className={'w-4 h-4' + (resourcesLoading || reservationsLoading ? ' animate-spin' : '')} />
+          <span>Actualiser</span>
+        </button>
+      </div>
+
       <TabBar
         tabs={tabs}
         activeTab={activeTab}
@@ -212,10 +483,20 @@ export function ResourcesModule() {
         }}
       />
 
+      {resourcesError && <ErrorAlert message={resourcesError} onRetry={() => void loadResources()} />}
+      {!isTechOnly && !canManageReservations && userId === null && (
+        <p className="text-sm text-amber-800 dark:text-amber-300">
+          Votre compte Campus Fix doit être lié à votre session Keycloak pour consulter ou créer vos réservations.
+        </p>
+      )}
+      {reservationsError && (activeTab === 'my-reservations' || activeTab === 'manage-reservations') && (
+        <ErrorAlert message={reservationsError} onRetry={() => void loadReservations()} />
+      )}
+
       {/* CATALOGUE & GESTION DES RESSOURCES */}
       {(activeTab === 'catalog' || activeTab === 'manage-resources') && (
         <div className="space-y-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
+          <div className={panelCls + ' p-4 space-y-3'}>
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2.5 flex-1">
                 <SearchInput
@@ -233,7 +514,7 @@ export function ResourcesModule() {
                     setTypeFilter(v);
                     setPage(1);
                   }}
-                  options={RES_TYPES.map((t) => ({ value: t, label: t }))}
+                  options={RES_TYPES.map((t) => ({ value: t, label: RESSOURCE_TYPE_LABELS[t] }))}
                 />
                 <SelectFilter
                   label="Catégorie"
@@ -260,7 +541,7 @@ export function ResourcesModule() {
                     setStatusFilter(v);
                     setPage(1);
                   }}
-                  options={RES_STATUSES.map((s) => ({ value: s, label: s }))}
+                  options={RES_STATUSES.map((s) => ({ value: s, label: RESSOURCE_STATUS_LABELS[s] }))}
                 />
               </div>
 
@@ -272,7 +553,9 @@ export function ResourcesModule() {
                       onClick={() => setViewMode('cards')}
                       aria-label="Vue cartes"
                       className={`p-1.5 rounded-md cursor-pointer ${
-                        viewMode === 'cards' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-500 dark:text-slate-400'
+                        viewMode === 'cards'
+                          ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                          : 'text-slate-500 dark:text-slate-400'
                       }`}
                     >
                       <LayoutGrid className="w-4 h-4" />
@@ -282,7 +565,9 @@ export function ResourcesModule() {
                       onClick={() => setViewMode('table')}
                       aria-label="Vue tableau"
                       className={`p-1.5 rounded-md cursor-pointer ${
-                        viewMode === 'table' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-500 dark:text-slate-400'
+                        viewMode === 'table'
+                          ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                          : 'text-slate-500 dark:text-slate-400'
                       }`}
                     >
                       <List className="w-4 h-4" />
@@ -293,32 +578,20 @@ export function ResourcesModule() {
                 {activeTab === 'manage-resources' && canManageResources && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setEditingRes(null);
-                      setResForm({
-                        nom: '',
-                        type: 'Salle',
-                        categorie: 'Salle de cours',
-                        description: '',
-                        localisation: '',
-                        capacite: 20,
-                        codeInventaire: '',
-                        statut: 'Disponible',
-                      });
-                      setResFormOpen(true);
-                    }}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800 whitespace-nowrap cursor-pointer"
+                    onClick={() => openResourceForm(null)}
+                    className={primaryBtnCls + ' whitespace-nowrap'}
                   >
                     <Plus className="w-4 h-4" />
                     <span>Ajouter une ressource</span>
                   </button>
                 )}
 
-                {activeTab === 'catalog' && !isTech && (
+                {activeTab === 'catalog' && !isTechOnly && (
                   <button
                     type="button"
+                    disabled={resources.length === 0}
                     onClick={() => openReserveModal()}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800 whitespace-nowrap cursor-pointer"
+                    className={primaryBtnCls + ' whitespace-nowrap'}
                   >
                     <Plus className="w-4 h-4" />
                     <span>Nouvelle réservation</span>
@@ -326,40 +599,94 @@ export function ResourcesModule() {
                 )}
               </div>
             </div>
+
+            {activeTab === 'catalog' && (
+              <form
+                onSubmit={(e) => void handleCheckAvailability(e)}
+                className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-end gap-3"
+              >
+                <div className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400 self-center">
+                  <CalendarClock className="w-4 h-4 text-blue-700 dark:text-blue-400" />
+                  <span>Disponibilité :</span>
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">Début</label>
+                  <input
+                    type="datetime-local"
+                    value={availDebut}
+                    onChange={(e) => setAvailDebut(e.target.value)}
+                    className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">Fin</label>
+                  <input
+                    type="datetime-local"
+                    value={availFin}
+                    onChange={(e) => setAvailFin(e.target.value)}
+                    className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+                <button type="submit" disabled={availLoading} className={secondaryBtnCls + ' py-1.5 text-xs'}>
+                  {availLoading ? 'Vérification…' : 'Vérifier'}
+                </button>
+                {availFilterActive && (
+                  <button
+                    type="button"
+                    onClick={clearAvailabilityFilter}
+                    className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline py-2 cursor-pointer"
+                  >
+                    Réinitialiser
+                  </button>
+                )}
+                {availError && <p className="w-full text-xs text-rose-700 dark:text-rose-300">{availError}</p>}
+              </form>
+            )}
           </div>
 
-          {filteredResources.length === 0 ? (
-            <EmptyState
-              title="Aucune ressource trouvée"
-              description="Aucune salle ou équipement ne correspond à votre recherche."
-            />
+          {resourcesLoading && resources.length === 0 ? (
+            <p role="status" className="text-sm text-slate-500 dark:text-slate-400">
+              Chargement des ressources…
+            </p>
+          ) : filteredResources.length === 0 ? (
+            !resourcesError && (
+              <EmptyState
+                title="Aucune ressource trouvée"
+                description="Aucune salle ou équipement ne correspond à votre recherche."
+              />
+            )
           ) : activeTab === 'catalog' && viewMode === 'cards' ? (
             <div className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {paginatedRes.map((r) => (
-                  <div
-                    key={r.id}
-                    className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between"
-                  >
+                  <div key={r.id} className={panelCls + ' p-5 flex flex-col justify-between'}>
                     <div>
                       <div className="flex items-start justify-between gap-3">
                         <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                          <span>{r.type}</span>
+                          <span>{RESSOURCE_TYPE_LABELS[r.type]}</span>
                           <span aria-hidden="true">·</span>
                           <span>{r.categorie}</span>
                         </div>
-                        <StatusBadge label={r.statut} />
+                        <StatusBadge label={RESSOURCE_STATUS_LABELS[r.statut]} />
                       </div>
                       <h3 className="mt-2 font-display text-base font-semibold text-slate-900 dark:text-slate-100">
                         {r.nom}
                       </h3>
                       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{r.localisation}</p>
-                      <p className="mt-2.5 text-sm text-slate-600 dark:text-slate-300 line-clamp-2">{r.description}</p>
+                      {r.description && (
+                        <p className="mt-2.5 text-sm text-slate-600 dark:text-slate-300 line-clamp-2">
+                          {r.description}
+                        </p>
+                      )}
                     </div>
 
                     <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                       <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                        {r.type === 'Salle' ? `${r.capacite} places` : `Qté : ${r.capacite}`}
+                        {r.capacite != null
+                          ? r.type === 'SALLE'
+                            ? `${r.capacite} places`
+                            : `Qté : ${r.capacite}`
+                          : r.codeInventaire || '—'}
                       </span>
                       <div className="flex items-center gap-2">
                         <button
@@ -369,10 +696,10 @@ export function ResourcesModule() {
                         >
                           Consulter
                         </button>
-                        {!isTech && (
+                        {!isTechOnly && (
                           <button
                             type="button"
-                            disabled={r.statut === 'Hors service' || r.statut === 'En maintenance'}
+                            disabled={r.statut !== 'ACTIVE'}
                             onClick={() => openReserveModal(r.id)}
                             className="px-3 py-1.5 text-xs font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                           >
@@ -392,7 +719,7 @@ export function ResourcesModule() {
               />
             </div>
           ) : (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className={panelCls + ' overflow-hidden'}>
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
@@ -410,16 +737,34 @@ export function ResourcesModule() {
                     {paginatedRes.map((r) => (
                       <tr key={r.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50">
                         <td className="py-3 px-4 font-mono text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                          {r.codeInventaire}
+                          {r.codeInventaire || '—'}
                         </td>
                         <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100">{r.nom}</td>
                         <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
-                          {r.type} · {r.categorie}
+                          {RESSOURCE_TYPE_LABELS[r.type]} · {r.categorie}
                         </td>
                         <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{r.localisation}</td>
-                        <td className="py-3 px-4 tabular-nums text-slate-700 dark:text-slate-300">{r.capacite}</td>
+                        <td className="py-3 px-4 tabular-nums text-slate-700 dark:text-slate-300">
+                          {r.capacite ?? '—'}
+                        </td>
                         <td className="py-3 px-4">
-                          <StatusBadge label={r.statut} />
+                          {activeTab === 'manage-resources' && canManageResources ? (
+                            <select
+                              aria-label={`Statut de ${r.nom}`}
+                              value={r.statut}
+                              disabled={busy}
+                              onChange={(e) => void handleChangeResourceStatus(r, e.target.value as RessourceStatus)}
+                              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs text-slate-700 dark:text-slate-200"
+                            >
+                              {RES_STATUSES.map((s) => (
+                                <option key={s} value={s}>
+                                  {RESSOURCE_STATUS_LABELS[s]}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <StatusBadge label={RESSOURCE_STATUS_LABELS[r.statut]} />
+                          )}
                         </td>
                         <td className="py-3 px-4 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
@@ -435,20 +780,7 @@ export function ResourcesModule() {
                               <>
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    setEditingRes(r);
-                                    setResForm({
-                                      nom: r.nom,
-                                      type: r.type,
-                                      categorie: r.categorie,
-                                      description: r.description,
-                                      localisation: r.localisation,
-                                      capacite: r.capacite,
-                                      codeInventaire: r.codeInventaire,
-                                      statut: r.statut,
-                                    });
-                                    setResFormOpen(true);
-                                  }}
+                                  onClick={() => openResourceForm(r)}
                                   title="Modifier"
                                   className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
                                 >
@@ -464,10 +796,10 @@ export function ResourcesModule() {
                                 </button>
                               </>
                             ) : (
-                              !isTech && (
+                              !isTechOnly && (
                                 <button
                                   type="button"
-                                  disabled={r.statut === 'Hors service' || r.statut === 'En maintenance'}
+                                  disabled={r.statut !== 'ACTIVE'}
                                   onClick={() => openReserveModal(r.id)}
                                   className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline disabled:opacity-40 cursor-pointer"
                                 >
@@ -498,28 +830,41 @@ export function ResourcesModule() {
       {/* MES RÉSERVATIONS & GESTION DES RÉSERVATIONS */}
       {(activeTab === 'my-reservations' || activeTab === 'manage-reservations') && (
         <div className="space-y-4">
-          {activeTab === 'my-reservations' && (
-            <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <SelectFilter
+              label="Tous les statuts"
+              value={rsvStatusFilter}
+              onChange={setRsvStatusFilter}
+              options={RSV_STATUSES.map((s) => ({ value: s, label: RESERVATION_STATUS_LABELS[s] }))}
+            />
+            {activeTab === 'my-reservations' && (
               <button
                 type="button"
+                disabled={resources.length === 0}
                 onClick={() => openReserveModal()}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800 cursor-pointer"
+                className={primaryBtnCls}
               >
                 <Plus className="w-4 h-4" />
                 <span>Réserver une ressource</span>
               </button>
-            </div>
-          )}
+            )}
+          </div>
 
-          {displayedReservations.length === 0 ? (
-            <EmptyState
-              title="Aucune réservation"
-              description="Aucune réservation n’est enregistrée dans cette vue."
-              actionLabel="Créer une réservation"
-              onAction={() => openReserveModal()}
-            />
+          {reservationsLoading && displayedReservations.length === 0 ? (
+            <p role="status" className="text-sm text-slate-500 dark:text-slate-400">
+              Chargement des réservations…
+            </p>
+          ) : displayedReservations.length === 0 ? (
+            !reservationsError && (
+              <EmptyState
+                title="Aucune réservation"
+                description="Aucune réservation n’est enregistrée dans cette vue."
+                actionLabel={resources.length > 0 ? 'Créer une réservation' : undefined}
+                onAction={resources.length > 0 ? () => openReserveModal() : undefined}
+              />
+            )
           ) : (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className={panelCls + ' overflow-hidden'}>
               <div className="hidden lg:block overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
@@ -528,7 +873,7 @@ export function ResourcesModule() {
                       <th className="py-3 px-4">Utilisateur</th>
                       <th className="py-3 px-4">Période</th>
                       <th className="py-3 px-4">Motif</th>
-                      <th className="py-3 px-4">Événement associé</th>
+                      <th className="py-3 px-4">Événement</th>
                       <th className="py-3 px-4">Statut</th>
                       <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
@@ -537,20 +882,22 @@ export function ResourcesModule() {
                     {displayedReservations.map((rsv) => (
                       <tr key={rsv.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50">
                         <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100">
-                          {rsv.resourceIds.map((id) => getResourceName(id)).join(', ')}
+                          {rsv.ressources.map((res) => res.nom).join(', ') || '—'}
                         </td>
                         <td className="py-3 px-4 text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                          {getUserName(rsv.userId)}
+                          {userName(rsv.userId)}
                         </td>
                         <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
-                          {rsv.dateDebut} → {rsv.dateFin}
+                          {formatDate(rsv.dateDebut)} → {formatDate(rsv.dateFin)}
                         </td>
-                        <td className="py-3 px-4 text-slate-600 dark:text-slate-300 max-w-[200px] truncate">{rsv.motif}</td>
+                        <td className="py-3 px-4 text-slate-600 dark:text-slate-300 max-w-[200px] truncate">
+                          {rsv.motif}
+                        </td>
                         <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
-                          {rsv.eventId ? getEventTitle(rsv.eventId) : '—'}
+                          {rsv.eventId ? `#${rsv.eventId}` : '—'}
                         </td>
                         <td className="py-3 px-4">
-                          <StatusBadge label={rsv.statut} />
+                          <StatusBadge label={RESERVATION_STATUS_LABELS[rsv.statut]} />
                         </td>
                         <td className="py-3 px-4 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-2">
@@ -561,33 +908,36 @@ export function ResourcesModule() {
                             >
                               Consulter
                             </button>
-                            {activeTab === 'manage-reservations' && rsv.statut === 'En attente' && (
+                            {activeTab === 'manage-reservations' && rsv.statut === 'EN_ATTENTE' && (
                               <>
                                 <button
                                   type="button"
-                                  onClick={() => updateReservationStatus(rsv.id, 'Confirmée')}
-                                  className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                                  disabled={busy}
+                                  onClick={() => void handleReservationStatus(rsv.id, 'CONFIRMEE')}
+                                  className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline disabled:opacity-50 cursor-pointer"
                                 >
                                   <Check className="w-3.5 h-3.5" />
                                   <span>Confirmer</span>
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => updateReservationStatus(rsv.id, 'Refusée')}
-                                  className="inline-flex items-center gap-1 text-xs font-medium text-rose-700 dark:text-rose-400 hover:underline cursor-pointer"
+                                  disabled={busy}
+                                  onClick={() => void handleReservationStatus(rsv.id, 'REFUSEE')}
+                                  className="inline-flex items-center gap-1 text-xs font-medium text-rose-700 dark:text-rose-400 hover:underline disabled:opacity-50 cursor-pointer"
                                 >
                                   <X className="w-3.5 h-3.5" />
                                   <span>Refuser</span>
                                 </button>
                               </>
                             )}
-                            {(rsv.userId === currentUser.id || canManageReservations) &&
-                              rsv.statut !== 'Annulée' &&
-                              rsv.statut !== 'Refusée' && (
+                            {((userId !== null && rsv.userId === userId) || canManageReservations) &&
+                              rsv.statut !== 'ANNULEE' &&
+                              rsv.statut !== 'REFUSEE' && (
                                 <button
                                   type="button"
-                                  onClick={() => updateReservationStatus(rsv.id, 'Annulée')}
-                                  className="text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-400 cursor-pointer"
+                                  disabled={busy}
+                                  onClick={() => void handleReservationStatus(rsv.id, 'ANNULEE')}
+                                  className="text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-400 disabled:opacity-50 cursor-pointer"
                                 >
                                   Annuler
                                 </button>
@@ -605,40 +955,54 @@ export function ResourcesModule() {
                   <div key={rsv.id} className="p-4 space-y-2">
                     <div className="flex items-start justify-between gap-3">
                       <div className="font-medium text-slate-900 dark:text-slate-100 text-sm">
-                        {rsv.resourceIds.map((id) => getResourceName(id)).join(', ')}
+                        {rsv.ressources.map((res) => res.nom).join(', ') || '—'}
                       </div>
-                      <StatusBadge label={rsv.statut} />
+                      <StatusBadge label={RESERVATION_STATUS_LABELS[rsv.statut]} />
                     </div>
                     <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                      {rsv.dateDebut} → {rsv.dateFin}
+                      {formatDate(rsv.dateDebut)} → {formatDate(rsv.dateFin)}
                     </div>
                     <div className="text-xs text-slate-600 dark:text-slate-300">{rsv.motif}</div>
                     <div className="pt-1 flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => setDetailRsv(rsv)}
-                        className="px-3 py-1.5 text-xs font-medium text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800 rounded-lg"
+                        className="px-3 py-1.5 text-xs font-medium text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800 rounded-lg cursor-pointer"
                       >
                         Consulter
                       </button>
-                      {activeTab === 'manage-reservations' && rsv.statut === 'En attente' && (
+                      {activeTab === 'manage-reservations' && rsv.statut === 'EN_ATTENTE' && (
                         <>
                           <button
                             type="button"
-                            onClick={() => updateReservationStatus(rsv.id, 'Confirmée')}
-                            className="px-3 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 rounded-lg"
+                            disabled={busy}
+                            onClick={() => void handleReservationStatus(rsv.id, 'CONFIRMEE')}
+                            className="px-3 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 rounded-lg cursor-pointer"
                           >
                             Confirmer
                           </button>
                           <button
                             type="button"
-                            onClick={() => updateReservationStatus(rsv.id, 'Refusée')}
-                            className="px-3 py-1.5 text-xs font-medium text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800 rounded-lg"
+                            disabled={busy}
+                            onClick={() => void handleReservationStatus(rsv.id, 'REFUSEE')}
+                            className="px-3 py-1.5 text-xs font-medium text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800 rounded-lg cursor-pointer"
                           >
                             Refuser
                           </button>
                         </>
                       )}
+                      {((userId !== null && rsv.userId === userId) || canManageReservations) &&
+                        rsv.statut !== 'ANNULEE' &&
+                        rsv.statut !== 'REFUSEE' && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleReservationStatus(rsv.id, 'ANNULEE')}
+                            className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-lg cursor-pointer"
+                          >
+                            Annuler
+                          </button>
+                        )}
                     </div>
                   </div>
                 ))}
@@ -654,16 +1018,22 @@ export function ResourcesModule() {
           <div className="space-y-4 text-sm">
             <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
               <div>
-                <div className="font-mono text-xs text-slate-500 dark:text-slate-400">{detailRes.codeInventaire}</div>
-                <h4 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">{detailRes.nom}</h4>
+                <div className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                  {detailRes.codeInventaire || `#${detailRes.id}`}
+                </div>
+                <h4 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">
+                  {detailRes.nom}
+                </h4>
               </div>
-              <StatusBadge label={detailRes.statut} />
+              <StatusBadge label={RESSOURCE_STATUS_LABELS[detailRes.statut]} />
             </div>
-            <p className="text-slate-600 dark:text-slate-300">{detailRes.description}</p>
+            {detailRes.description && <p className="text-slate-600 dark:text-slate-300">{detailRes.description}</p>}
             <dl className="grid grid-cols-2 gap-4 pt-2">
               <div>
                 <dt className="text-xs text-slate-500 dark:text-slate-400">Type</dt>
-                <dd className="font-medium text-slate-900 dark:text-slate-100">{detailRes.type}</dd>
+                <dd className="font-medium text-slate-900 dark:text-slate-100">
+                  {RESSOURCE_TYPE_LABELS[detailRes.type]}
+                </dd>
               </div>
               <div>
                 <dt className="text-xs text-slate-500 dark:text-slate-400">Catégorie</dt>
@@ -675,7 +1045,9 @@ export function ResourcesModule() {
               </div>
               <div>
                 <dt className="text-xs text-slate-500 dark:text-slate-400">Capacité</dt>
-                <dd className="font-medium text-slate-900 dark:text-slate-100 tabular-nums">{detailRes.capacite}</dd>
+                <dd className="font-medium text-slate-900 dark:text-slate-100 tabular-nums">
+                  {detailRes.capacite ?? '—'}
+                </dd>
               </div>
             </dl>
           </div>
@@ -688,7 +1060,8 @@ export function ResourcesModule() {
         onClose={() => setResFormOpen(false)}
         title={editingRes ? 'Modifier la ressource' : 'Ajouter une ressource'}
       >
-        <form onSubmit={handleSaveResource} className="space-y-4">
+        <form onSubmit={(e) => void handleSaveResource(e)} noValidate className="space-y-4">
+          {resFormError && <ErrorAlert message={resFormError} />}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field label="Nom" required>
               <input
@@ -698,7 +1071,7 @@ export function ResourcesModule() {
                 className={inputCls}
               />
             </Field>
-            <Field label="Code inventaire" required>
+            <Field label="Code inventaire">
               <input
                 type="text"
                 value={resForm.codeInventaire}
@@ -712,12 +1085,12 @@ export function ResourcesModule() {
             <Field label="Type" required>
               <select
                 value={resForm.type}
-                onChange={(e) => setResForm({ ...resForm, type: e.target.value as ResourceType })}
+                onChange={(e) => setResForm({ ...resForm, type: e.target.value as RessourceType })}
                 className={inputCls}
               >
                 {RES_TYPES.map((t) => (
                   <option key={t} value={t}>
-                    {t}
+                    {RESSOURCE_TYPE_LABELS[t]}
                   </option>
                 ))}
               </select>
@@ -733,14 +1106,12 @@ export function ResourcesModule() {
             <Field label="Statut" required>
               <select
                 value={resForm.statut}
-                onChange={(e) =>
-                  setResForm({ ...resForm, statut: e.target.value as ResourceStatus })
-                }
+                onChange={(e) => setResForm({ ...resForm, statut: e.target.value as RessourceStatus })}
                 className={inputCls}
               >
                 {RES_STATUSES.map((s) => (
                   <option key={s} value={s}>
-                    {s}
+                    {RESSOURCE_STATUS_LABELS[s]}
                   </option>
                 ))}
               </select>
@@ -755,12 +1126,13 @@ export function ResourcesModule() {
                 className={inputCls}
               />
             </Field>
-            <Field label="Capacité" required>
+            <Field label="Capacité (facultatif)">
               <input
                 type="number"
                 min={1}
                 value={resForm.capacite}
-                onChange={(e) => setResForm({ ...resForm, capacite: Number(e.target.value) || 1 })}
+                onChange={(e) => setResForm({ ...resForm, capacite: e.target.value })}
+                placeholder="Ex. 30"
                 className={inputCls}
               />
             </Field>
@@ -774,46 +1146,55 @@ export function ResourcesModule() {
             />
           </Field>
           <div className="flex justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => setResFormOpen(false)}
-              className="px-4 py-2 text-sm text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-            >
+            <button type="button" onClick={() => setResFormOpen(false)} className={secondaryBtnCls}>
               Annuler
             </button>
-            <button type="submit" className="px-4 py-2 text-sm text-white bg-blue-700 rounded-lg">
-              Enregistrer
+            <button type="submit" disabled={busy} className={primaryBtnCls}>
+              {busy ? 'Enregistrement…' : 'Enregistrer'}
             </button>
           </div>
         </form>
       </Modal>
 
       {/* MODAL: FORMULAIRE RÉSERVATION */}
-      <Modal
-        open={rsvFormOpen}
-        onClose={() => setRsvFormOpen(false)}
-        title="Nouvelle réservation"
-      >
-        <form onSubmit={handleSaveReservation} className="space-y-4">
+      <Modal open={rsvFormOpen} onClose={() => setRsvFormOpen(false)} title="Nouvelle réservation">
+        <form onSubmit={(e) => void handleSaveReservation(e)} noValidate className="space-y-4">
+          {rsvFormError && <ErrorAlert message={rsvFormError} />}
           <Field label="Ressource(s) sélectionnée(s)" required>
-            <div className="max-h-36 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-lg divide-y divide-slate-100 dark:divide-slate-800">
-              {resources.map((r) => (
-                <label key={r.id} className="flex items-center gap-2.5 px-3 py-2 text-sm cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
-                  <input
-                    type="checkbox"
-                    checked={rsvForm.resourceIds.includes(r.id)}
-                    onChange={() => toggleResourceInRsv(r.id)}
-                  />
-                  <span className="font-medium text-slate-900 dark:text-slate-100">{r.nom}</span>
-                  <span className="text-xs text-slate-500 dark:text-slate-400">({r.type})</span>
-                </label>
-              ))}
+            <div className="max-h-40 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-lg divide-y divide-slate-100 dark:divide-slate-800">
+              {resources.map((r) => {
+                const disabled = r.statut !== 'ACTIVE';
+                return (
+                  <label
+                    key={r.id}
+                    className={`flex items-center gap-2.5 px-3 py-2 text-sm ${
+                      disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={disabled}
+                      checked={rsvForm.ressourceIds.includes(r.id)}
+                      onChange={() => toggleResourceInRsv(r.id)}
+                    />
+                    <span className="font-medium text-slate-900 dark:text-slate-100">{r.nom}</span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                      ({RESSOURCE_TYPE_LABELS[r.type]})
+                    </span>
+                    {disabled && (
+                      <span className="ml-auto text-xs text-rose-600 dark:text-rose-400">
+                        {RESSOURCE_STATUS_LABELS[r.statut]}
+                      </span>
+                    )}
+                  </label>
+                );
+              })}
             </div>
           </Field>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field label="Date et heure de début" required>
               <input
-                type="text"
+                type="datetime-local"
                 value={rsvForm.dateDebut}
                 onChange={(e) => setRsvForm({ ...rsvForm, dateDebut: e.target.value })}
                 className={inputCls}
@@ -821,7 +1202,7 @@ export function ResourcesModule() {
             </Field>
             <Field label="Date et heure de fin" required>
               <input
-                type="text"
+                type="datetime-local"
                 value={rsvForm.dateFin}
                 onChange={(e) => setRsvForm({ ...rsvForm, dateFin: e.target.value })}
                 className={inputCls}
@@ -838,45 +1219,47 @@ export function ResourcesModule() {
             />
           </Field>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field label="Utilisateur">
-              <select
-                disabled={!canManageReservations}
-                value={rsvForm.userId}
-                onChange={(e) => setRsvForm({ ...rsvForm, userId: e.target.value })}
-                className={inputCls}
-              >
-                {users.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.prenom} {u.nom}
-                  </option>
-                ))}
-              </select>
+            <Field label="Utilisateur (ID)" required>
+              {canManageReservations && users.length > 0 ? (
+                <select
+                  value={rsvForm.userId}
+                  onChange={(e) => setRsvForm({ ...rsvForm, userId: e.target.value })}
+                  className={inputCls}
+                >
+                  <option value="">Sélectionner un utilisateur…</option>
+                  {users.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.prenom} {u.nom} (#{u.id})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  inputMode="numeric"
+                  disabled={!canManageReservations && userId !== null}
+                  value={rsvForm.userId}
+                  onChange={(e) => setRsvForm({ ...rsvForm, userId: e.target.value })}
+                  placeholder="Ex. 101"
+                  className={inputCls}
+                />
+              )}
             </Field>
-            <Field label="Événement associé (optionnel)">
-              <select
+            <Field label="Événement associé (ID, optionnel)">
+              <input
+                inputMode="numeric"
                 value={rsvForm.eventId}
                 onChange={(e) => setRsvForm({ ...rsvForm, eventId: e.target.value })}
+                placeholder="Ex. 501"
                 className={inputCls}
-              >
-                <option value="">Aucun événement</option>
-                {events.map((ev) => (
-                  <option key={ev.id} value={ev.id}>
-                    {ev.titre}
-                  </option>
-                ))}
-              </select>
+              />
             </Field>
           </div>
           <div className="flex justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => setRsvFormOpen(false)}
-              className="px-4 py-2 text-sm text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-            >
+            <button type="button" onClick={() => setRsvFormOpen(false)} className={secondaryBtnCls}>
               Annuler
             </button>
-            <button type="submit" className="px-4 py-2 text-sm text-white bg-blue-700 rounded-lg">
-              Soumettre la demande
+            <button type="submit" disabled={busy} className={primaryBtnCls}>
+              {busy ? 'Envoi…' : 'Soumettre la demande'}
             </button>
           </div>
         </form>
@@ -887,29 +1270,39 @@ export function ResourcesModule() {
         {detailRsv && (
           <div className="space-y-4 text-sm">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-              <span className="font-medium text-slate-900 dark:text-slate-100">{getUserName(detailRsv.userId)}</span>
-              <StatusBadge label={detailRsv.statut} />
+              <span className="font-medium text-slate-900 dark:text-slate-100">
+                {userName(detailRsv.userId)}
+              </span>
+              <StatusBadge label={RESERVATION_STATUS_LABELS[detailRsv.statut]} />
             </div>
             <div>
               <div className="text-xs text-slate-500 dark:text-slate-400">Ressources</div>
               <div className="font-medium text-slate-900 dark:text-slate-100">
-                {detailRsv.resourceIds.map((id) => getResourceName(id)).join(', ')}
+                {detailRsv.ressources.map((res) => res.nom).join(', ') || '—'}
               </div>
             </div>
             <div>
               <div className="text-xs text-slate-500 dark:text-slate-400">Période</div>
               <div className="font-medium text-slate-900 dark:text-slate-100 tabular-nums">
-                {detailRsv.dateDebut} → {detailRsv.dateFin}
+                {formatDate(detailRsv.dateDebut)} → {formatDate(detailRsv.dateFin)}
               </div>
             </div>
             <div>
               <div className="text-xs text-slate-500 dark:text-slate-400">Motif</div>
               <div className="text-slate-700 dark:text-slate-300">{detailRsv.motif}</div>
             </div>
+            <div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">Date de création</div>
+              <div className="text-slate-700 dark:text-slate-300 tabular-nums">
+                {formatDate(detailRsv.dateCreation)}
+              </div>
+            </div>
             {detailRsv.eventId && (
               <div>
                 <div className="text-xs text-slate-500 dark:text-slate-400">Événement associé</div>
-                <div className="font-medium text-blue-700 dark:text-blue-400">{getEventTitle(detailRsv.eventId)}</div>
+                <div className="font-medium text-blue-700 dark:text-blue-400">
+                  Événement #{detailRsv.eventId}
+                </div>
               </div>
             )}
           </div>
@@ -919,14 +1312,9 @@ export function ResourcesModule() {
       <ConfirmModal
         open={!!deleteRes}
         onClose={() => setDeleteRes(null)}
-        onConfirm={() => {
-          if (deleteRes) {
-            setResources((prev) => prev.filter((r) => r.id !== deleteRes.id));
-            showToast('success', 'Ressource supprimée.');
-          }
-        }}
+        onConfirm={() => void handleDeleteResource()}
         title="Supprimer la ressource"
-        message={`Confirmez-vous la suppression de « ${deleteRes?.nom} » ?`}
+        message={`Confirmez-vous la suppression de « ${deleteRes?.nom ?? ''} » ?`}
         confirmLabel="Supprimer"
         danger
       />
