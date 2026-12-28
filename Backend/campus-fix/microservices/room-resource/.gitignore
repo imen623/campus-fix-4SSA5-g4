@@ -31,3 +31,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# Mot de passe local de la base Docker
+.env
