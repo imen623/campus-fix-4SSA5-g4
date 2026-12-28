@@ -76,6 +76,7 @@ public class ReservationServiceImpl implements ReservationService {
                 .statut(ReservationStatus.EN_ATTENTE)
                 .userId(dto.getUserId())
                 .eventId(dto.getEventId())
+                .createdBy(ReservationAccess.currentSubject())
                 .build();
 
         // Liaison Many-to-Many
@@ -85,6 +86,44 @@ public class ReservationServiceImpl implements ReservationService {
 
         Reservation saved = reservationRepository.save(reservation);
         return mapToResponse(saved);
+    }
+
+    @Override
+    public ReservationResponseDTO updateReservation(Long id, ReservationRequestDTO dto) {
+        Reservation reservation = findEntityById(id);
+        ReservationAccess.checkOwnerOrManager(reservation);
+
+        // Une reservation deja traitee ne change plus : sinon on contournerait la validation
+        if (reservation.getStatut() != ReservationStatus.EN_ATTENTE) {
+            throw new BusinessConflictException("Seule une reservation en attente peut etre modifiee");
+        }
+        if (!dto.getDateDebut().isBefore(dto.getDateFin())) {
+            throw new InvalidPeriodException("La date de debut doit etre strictement anterieure a la date de fin");
+        }
+
+        Set<Ressource> ressources = new HashSet<>();
+        for (Long ressourceId : dto.getRessourceIds()) {
+            Ressource ressource = ressourceRepository.findById(ressourceId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Ressource introuvable avec l'identifiant : " + ressourceId));
+            if (ressource.getStatut() != RessourceStatus.ACTIVE) {
+                throw new BusinessConflictException("La ressource '" + ressource.getNom() + "' n'est pas active");
+            }
+            if (!reservationRepository.findOverlappingConfirmedReservationsExcludingId(
+                    ressourceId, id, dto.getDateDebut(), dto.getDateFin()).isEmpty()) {
+                throw new BusinessConflictException("Conflit detecte : la ressource '" + ressource.getNom() + "' est deja reservee sur ce creneau");
+            }
+            ressources.add(ressource);
+        }
+
+        // Le titulaire (userId) et le createur restent inchanges
+        reservation.setDateDebut(dto.getDateDebut());
+        reservation.setDateFin(dto.getDateFin());
+        reservation.setMotif(dto.getMotif());
+        reservation.setEventId(dto.getEventId());
+        new HashSet<>(reservation.getRessources()).forEach(reservation::removeRessource);
+        ressources.forEach(reservation::addRessource);
+
+        return mapToResponse(reservationRepository.save(reservation));
     }
 
     @Override
@@ -161,6 +200,7 @@ public class ReservationServiceImpl implements ReservationService {
     @Override
     public void cancelReservation(Long id) {
         Reservation reservation = findEntityById(id);
+        ReservationAccess.checkOwnerOrManager(reservation);
         reservation.setStatut(ReservationStatus.ANNULEE);
         reservationRepository.save(reservation);
     }

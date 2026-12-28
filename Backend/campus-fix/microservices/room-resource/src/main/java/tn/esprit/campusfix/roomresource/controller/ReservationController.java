@@ -90,6 +90,20 @@ public class ReservationController {
         return ResponseEntity.ok(reservationService.updateReservationStatus(id, dto.getStatut()));
     }
 
+    @Operation(summary = "Modifier une reservation", description = "Modifie une reservation EN_ATTENTE. Reserve a son createur ou a un gestionnaire.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Reservation modifiee"),
+            @ApiResponse(responseCode = "400", description = "Donnees ou dates invalides"),
+            @ApiResponse(responseCode = "404", description = "Reservation ou ressource introuvable"),
+            @ApiResponse(responseCode = "409", description = "Reservation deja traitee ou creneau deja reserve")
+    })
+    @PutMapping("/{id}")
+    public ResponseEntity<ReservationResponseDTO> updateReservation(
+            @PathVariable Long id,
+            @Valid @RequestBody ReservationRequestDTO dto) {
+        return ResponseEntity.ok(reservationService.updateReservation(id, dto));
+    }
+
     @Operation(summary = "Annuler une reservation", description = "Passe le statut de la reservation a ANNULEE, liberant immediatement les ressources pour d'autres usagers.")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Reservation annulee avec succes"),

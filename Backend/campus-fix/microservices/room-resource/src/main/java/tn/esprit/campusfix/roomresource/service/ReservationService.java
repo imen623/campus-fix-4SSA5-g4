@@ -11,6 +11,8 @@ public interface ReservationService {
 
     ReservationResponseDTO createReservation(ReservationRequestDTO dto);
 
+    ReservationResponseDTO updateReservation(Long id, ReservationRequestDTO dto);
+
     ReservationResponseDTO getReservationById(Long id);
 
     List<ReservationResponseDTO> getAllReservations();

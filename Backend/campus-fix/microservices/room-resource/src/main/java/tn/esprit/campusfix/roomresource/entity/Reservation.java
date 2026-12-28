@@ -48,6 +48,10 @@ public class Reservation implements Serializable {
     @Column(name = "event_id")
     private Long eventId;
 
+    /** Sujet Keycloak (claim "sub") du createur ; sert au controle de propriete. */
+    @Column(name = "created_by", updatable = false)
+    private String createdBy;
+
     @ManyToMany
     @JoinTable(
         name = "reservation_ressource",

@@ -13,6 +13,9 @@ import java.util.List;
 @Repository
 public interface ReservationRepository extends JpaRepository<Reservation, Long> {
 
+    // Une ressource est-elle referencee par au moins une reservation ?
+    boolean existsByRessourcesId(Long ressourceId);
+
     // Recherche de toutes les reservations d'un utilisateur
     List<Reservation> findByUserId(Long userId);
 

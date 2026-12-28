@@ -85,6 +85,7 @@ public class RessourceController {
     @Operation(summary = "Supprimer une ressource", description = "Retire une ressource de la base de donnees.")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Ressource supprimee avec succes"),
+            @ApiResponse(responseCode = "409", description = "Ressource liee a des reservations"),
             @ApiResponse(responseCode = "404", description = "Ressource introuvable")
     })
     @DeleteMapping("/{id}")

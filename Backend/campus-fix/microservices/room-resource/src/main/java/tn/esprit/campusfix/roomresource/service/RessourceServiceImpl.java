@@ -8,8 +8,10 @@ import tn.esprit.campusfix.roomresource.dto.RessourceResponseDTO;
 import tn.esprit.campusfix.roomresource.entity.Ressource;
 import tn.esprit.campusfix.roomresource.enums.RessourceStatus;
 import tn.esprit.campusfix.roomresource.enums.RessourceType;
+import tn.esprit.campusfix.roomresource.exception.BusinessConflictException;
 import tn.esprit.campusfix.roomresource.exception.InvalidPeriodException;
 import tn.esprit.campusfix.roomresource.exception.ResourceNotFoundException;
+import tn.esprit.campusfix.roomresource.repository.ReservationRepository;
 import tn.esprit.campusfix.roomresource.repository.RessourceRepository;
 
 import java.time.LocalDateTime;
@@ -21,6 +23,7 @@ import java.util.List;
 public class RessourceServiceImpl implements RessourceService {
 
     private final RessourceRepository ressourceRepository;
+    private final ReservationRepository reservationRepository;
 
     @Override
     public RessourceResponseDTO createRessource(RessourceRequestDTO dto) {
@@ -61,6 +64,11 @@ public class RessourceServiceImpl implements RessourceService {
     @Override
     public void deleteRessource(Long id) {
         Ressource ressource = findEntityById(id);
+        // Supprimer une ressource referencee violerait la cle etrangere de reservation_ressource
+        if (reservationRepository.existsByRessourcesId(id)) {
+            throw new BusinessConflictException("Impossible de supprimer : la ressource '" + ressource.getNom()
+                    + "' est liee a des reservations. Passez-la plutot a INACTIVE.");
+        }
         ressourceRepository.delete(ressource);
     }
 
