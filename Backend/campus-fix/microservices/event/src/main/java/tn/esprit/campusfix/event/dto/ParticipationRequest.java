@@ -1,5 +1,6 @@
 package tn.esprit.campusfix.event.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 
 /**
@@ -8,6 +9,7 @@ import jakarta.validation.constraints.NotNull;
 public class ParticipationRequest {
 
     @NotNull(message = "L'identifiant de l'utilisateur est obligatoire")
+    @Schema(description = "Identifiant de l'utilisateur à inscrire", example = "2")
     private Long utilisateurId;
 
     public ParticipationRequest() {
