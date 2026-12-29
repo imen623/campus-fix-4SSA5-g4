@@ -125,4 +125,3 @@ export const greenCampusApi = {
     return apiRequest<void>(`${base}/profils-equipements/${encodeURIComponent(category)}`, { method: 'DELETE' });
   },
 };
-
