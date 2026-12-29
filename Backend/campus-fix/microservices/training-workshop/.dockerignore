@@ -1,7 +1,6 @@
-target/
-.git/
-.gitignore
-*.iml
-.idea/
-.vscode/
-postman/
+**
+!Dockerfile
+!.dockerignore
+!target/
+target/**
+!target/training-workshop-*.jar

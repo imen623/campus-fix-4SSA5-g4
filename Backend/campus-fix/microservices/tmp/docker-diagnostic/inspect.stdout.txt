@@ -1,0 +1,317 @@
+[
+    {
+        "Id": "8650a4e350c8d0d5868875d16412f2fd774a0d026450621bea27572ec8ba65f6",
+        "Created": "2026-12-29T20:26:04.89556417Z",
+        "Path": "docker-entrypoint.sh",
+        "Args": [
+            "rabbitmq-server"
+        ],
+        "State": {
+            "Status": "running",
+            "Running": true,
+            "Paused": false,
+            "Restarting": false,
+            "OOMKilled": false,
+            "Dead": false,
+            "Pid": 931,
+            "ExitCode": 0,
+            "Error": "",
+            "StartedAt": "2026-12-29T20:44:33.742533983Z",
+            "FinishedAt": "2026-12-29T20:44:28.654995861Z",
+            "Health": {
+                "Status": "starting",
+                "FailingStreak": 0,
+                "Log": [
+                    {
+                        "Start": "2026-12-29T20:26:12.247204486Z",
+                        "End": "2026-12-29T20:26:22.359026842Z",
+                        "ExitCode": -1,
+                        "Output": "Health check exceeded timeout (10s)"
+                    }
+                ]
+            }
+        },
+        "Image": "sha256:73dca939cbad888a3111f3db20800f1d30d6c66cae55339423bbfa4e7a425fb7",
+        "ResolvConfPath": "/var/lib/docker/containers/8650a4e350c8d0d5868875d16412f2fd774a0d026450621bea27572ec8ba65f6/resolv.conf",
+        "HostnamePath": "/var/lib/docker/containers/8650a4e350c8d0d5868875d16412f2fd774a0d026450621bea27572ec8ba65f6/hostname",
+        "HostsPath": "/var/lib/docker/containers/8650a4e350c8d0d5868875d16412f2fd774a0d026450621bea27572ec8ba65f6/hosts",
+        "LogPath": "",
+        "Name": "/campus-fix-rabbitmq-1",
+        "RestartCount": 0,
+        "Driver": "overlayfs",
+        "Platform": "linux",
+        "MountLabel": "",
+        "ProcessLabel": "",
+        "AppArmorProfile": "",
+        "ExecIDs": [
+            "1f28631669be622984b29198e167490678aaeef4db34f93ca3af3f89c7422965"
+        ],
+        "HostConfig": {
+            "Binds": [
+                "campus-fix_rabbitmq-data:/var/lib/rabbitmq:rw"
+            ],
+            "ContainerIDFile": "",
+            "LogConfig": {
+                "Type": "local",
+                "Config": {}
+            },
+            "NetworkMode": "campus-fix_default",
+            "PortBindings": {
+                "15672/tcp": [
+                    {
+                        "HostIp": "127.0.0.1",
+                        "HostPort": "15672"
+                    }
+                ],
+                "5672/tcp": [
+                    {
+                        "HostIp": "127.0.0.1",
+                        "HostPort": "5672"
+                    }
+                ]
+            },
+            "RestartPolicy": {
+                "Name": "unless-stopped",
+                "MaximumRetryCount": 0
+            },
+            "AutoRemove": false,
+            "VolumeDriver": "",
+            "VolumesFrom": null,
+            "ConsoleSize": [
+                0,
+                0
+            ],
+            "CapAdd": null,
+            "CapDrop": null,
+            "CgroupnsMode": "private",
+            "Dns": [],
+            "DnsOptions": [],
+            "DnsSearch": [],
+            "ExtraHosts": [],
+            "GroupAdd": null,
+            "IpcMode": "private",
+            "Cgroup": "",
+            "Links": null,
+            "OomScoreAdj": 0,
+            "PidMode": "",
+            "Privileged": false,
+            "PublishAllPorts": false,
+            "ReadonlyRootfs": false,
+            "SecurityOpt": null,
+            "UTSMode": "",
+            "UsernsMode": "",
+            "ShmSize": 67108864,
+            "Runtime": "runc",
+            "Isolation": "",
+            "CpuShares": 0,
+            "Memory": 0,
+            "NanoCpus": 0,
+            "CgroupParent": "",
+            "BlkioWeight": 0,
+            "BlkioWeightDevice": null,
+            "BlkioDeviceReadBps": null,
+            "BlkioDeviceWriteBps": null,
+            "BlkioDeviceReadIOps": null,
+            "BlkioDeviceWriteIOps": null,
+            "CpuPeriod": 0,
+            "CpuQuota": 0,
+            "CpuRealtimePeriod": 0,
+            "CpuRealtimeRuntime": 0,
+            "CpusetCpus": "",
+            "CpusetMems": "",
+            "Devices": null,
+            "DeviceCgroupRules": null,
+            "DeviceRequests": null,
+            "MemoryReservation": 0,
+            "MemorySwap": 0,
+            "MemorySwappiness": null,
+            "OomKillDisable": null,
+            "PidsLimit": null,
+            "Ulimits": null,
+            "CpuCount": 0,
+            "CpuPercent": 0,
+            "IOMaximumIOps": 0,
+            "IOMaximumBandwidth": 0,
+            "MaskedPaths": [
+                "/proc/acpi",
+                "/proc/asound",
+                "/proc/interrupts",
+                "/proc/kcore",
+                "/proc/keys",
+                "/proc/latency_stats",
+                "/proc/sched_debug",
+                "/proc/scsi",
+                "/proc/timer_list",
+                "/proc/timer_stats",
+                "/sys/devices/virtual/powercap",
+                "/sys/firmware"
+            ],
+            "ReadonlyPaths": [
+                "/proc/bus",
+                "/proc/fs",
+                "/proc/irq",
+                "/proc/sys",
+                "/proc/sysrq-trigger"
+            ]
+        },
+        "Storage": {
+            "RootFS": {
+                "Snapshot": {
+                    "Name": "overlayfs"
+                }
+            }
+        },
+        "Mounts": [
+            {
+                "Type": "volume",
+                "Name": "campus-fix_rabbitmq-data",
+                "Source": "/var/lib/docker/volumes/campus-fix_rabbitmq-data/_data",
+                "Destination": "/var/lib/rabbitmq",
+                "Driver": "local",
+                "Mode": "rw",
+                "RW": true,
+                "Propagation": ""
+            }
+        ],
+        "Config": {
+            "Hostname": "rabbitmq",
+            "Domainname": "",
+            "User": "",
+            "AttachStdin": false,
+            "AttachStdout": true,
+            "AttachStderr": true,
+            "ExposedPorts": {
+                "15671/tcp": {},
+                "15672/tcp": {},
+                "15691/tcp": {},
+                "15692/tcp": {},
+                "25672/tcp": {},
+                "4369/tcp": {},
+                "5671/tcp": {},
+                "5672/tcp": {}
+            },
+            "Tty": false,
+            "OpenStdin": false,
+            "StdinOnce": false,
+            "Env": [
+                "RABBITMQ_DEFAULT_PASS=guest",
+                "RABBITMQ_DEFAULT_USER=guest",
+                "RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS=-rabbit loopback_users []",
+                "PATH=/opt/rabbitmq/sbin:/opt/erlang/bin:/opt/openssl/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                "ERLANG_INSTALL_PATH_PREFIX=/opt/erlang",
+                "OPENSSL_INSTALL_PATH_PREFIX=/opt/openssl",
+                "RABBITMQ_DATA_DIR=/var/lib/rabbitmq",
+                "RABBITMQ_VERSION=4.4.1",
+                "RABBITMQ_PGP_KEY_ID=0x0A9AF2115F4687BD29803A206B73A36E6026DFCA",
+                "RABBITMQ_HOME=/opt/rabbitmq",
+                "HOME=/var/lib/rabbitmq",
+                "LANG=C.UTF-8",
+                "LANGUAGE=C.UTF-8",
+                "LC_ALL=C.UTF-8",
+                "RUNNING_UNDER_SYSTEMD=true"
+            ],
+            "Cmd": [
+                "rabbitmq-server"
+            ],
+            "Healthcheck": {
+                "Test": [
+                    "CMD",
+                    "rabbitmq-diagnostics",
+                    "-q",
+                    "check_port_connectivity"
+                ],
+                "Interval": 10000000000,
+                "Timeout": 10000000000,
+                "StartPeriod": 20000000000,
+                "Retries": 10
+            },
+            "Image": "rabbitmq:4-management",
+            "Volumes": {
+                "/var/lib/rabbitmq": {}
+            },
+            "WorkingDir": "",
+            "Entrypoint": [
+                "docker-entrypoint.sh"
+            ],
+            "Labels": {
+                "com.docker.compose.config-hash": "aaa5dee651e59eefb7fb250f9c17938c7de0b91abc4b5ce95a08af106dc751d8",
+                "com.docker.compose.container-number": "1",
+                "com.docker.compose.depends_on": "",
+                "com.docker.compose.image": "sha256:85febc641981115f3fff59e2192b3a195d3b688ae227dd74dfe9ac2aa0194cfe",
+                "com.docker.compose.oneoff": "False",
+                "com.docker.compose.project": "campus-fix",
+                "com.docker.compose.project.config_files": "C:\\Users\\hachi\\Documents\\esprit\\4ssa5\\AWD\\campus-fix\\Backend\\campus-fix\\docker-compose.yml",
+                "com.docker.compose.project.working_dir": "C:\\Users\\hachi\\Documents\\esprit\\4ssa5\\AWD\\campus-fix\\Backend\\campus-fix",
+                "com.docker.compose.service": "rabbitmq",
+                "com.docker.compose.version": "5.8.1",
+                "org.opencontainers.image.created": "2026-11-23T15:48:40.751463+00:00",
+                "org.opencontainers.image.description": "The Ubuntu container image maintained by Canonical\n\nUbuntu is a Debian-based Linux operating system that runs from the desktop to the cloud, to all your internet connected things.\nIt is the world's most popular operating system across public clouds and OpenStack clouds.\nIt is the number one platform for containers; from Docker to Kubernetes to LXD, Ubuntu can run your containers at scale.\nFast, secure and simple, Ubuntu powers millions of PCs worldwide.\n",
+                "org.opencontainers.image.title": "ubuntu",
+                "org.opencontainers.image.version": "26.04"
+            }
+        },
+        "NetworkSettings": {
+            "SandboxID": "1bae5c761821dc9155f9ad180b5f94a9dde92332e787c7f9101ae96c655e014e",
+            "SandboxKey": "/var/run/docker/netns/1bae5c761821",
+            "Ports": {
+                "15672/tcp": [
+                    {
+                        "HostIp": "127.0.0.1",
+                        "HostPort": "15672"
+                    }
+                ],
+                "5672/tcp": [
+                    {
+                        "HostIp": "127.0.0.1",
+                        "HostPort": "5672"
+                    }
+                ]
+            },
+            "Networks": {
+                "campus-fix_default": {
+                    "IPAMConfig": null,
+                    "Links": null,
+                    "Aliases": [
+                        "campus-fix-rabbitmq-1",
+                        "rabbitmq"
+                    ],
+                    "DriverOpts": null,
+                    "GwPriority": 0,
+                    "NetworkID": "23fbcaad1b8a1daade514b731b0c81cc73c90e9cc48d1dfbf75828cac10d73de",
+                    "EndpointID": "6afe5077bc4fa165c2e93ff494c7b9b142af27789138b93bea287f6d0875478b",
+                    "Gateway": "172.20.0.1",
+                    "IPAddress": "172.20.0.8",
+                    "MacAddress": "2e:10:cc:69:b9:0e",
+                    "IPPrefixLen": 16,
+                    "IPv6Gateway": "",
+                    "GlobalIPv6Address": "",
+                    "GlobalIPv6PrefixLen": 0,
+                    "DNSNames": [
+                        "campus-fix-rabbitmq-1",
+                        "rabbitmq",
+                        "8650a4e350c8"
+                    ]
+                }
+            }
+        },
+        "ImageManifestDescriptor": {
+            "mediaType": "application/vnd.oci.image.manifest.v1+json",
+            "digest": "sha256:85febc641981115f3fff59e2192b3a195d3b688ae227dd74dfe9ac2aa0194cfe",
+            "size": 3261,
+            "annotations": {
+                "com.docker.official-images.bashbrew.arch": "amd64",
+                "org.opencontainers.image.base.digest": "sha256:dea195907f1fe3a932dc5e9101c149657c208a6a4175d5d1615b2e7fbbf80797",
+                "org.opencontainers.image.base.name": "rabbitmq:4.4",
+                "org.opencontainers.image.created": "2026-12-09T21:50:15Z",
+                "org.opencontainers.image.revision": "4ad287295317ea1d9a577396fa28466a1bbf3430",
+                "org.opencontainers.image.source": "https://github.com/docker-library/rabbitmq.git#4ad287295317ea1d9a577396fa28466a1bbf3430:4.4/ubuntu/management",
+                "org.opencontainers.image.url": "https://hub.docker.com/_/rabbitmq",
+                "org.opencontainers.image.version": "4.4.1-management"
+            },
+            "platform": {
+                "architecture": "amd64",
+                "os": "linux"
+            }
+        }
+    }
+]
