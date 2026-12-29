@@ -54,7 +54,6 @@ function Pagination({ data, page, onPage, disabled }: {
 function ConsumptionTable({ lines }: { lines: ConsumptionLine[] }) {
   return <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-50 dark:bg-slate-950 text-xs text-slate-500"><tr><th className="p-3">Équipement / catégorie</th><th className="p-3">Événement / salles</th><th className="p-3">Période / durée</th><th className="p-3">Simulée</th><th className="p-3">Seuil</th><th className="p-3">État</th></tr></thead><tbody className="divide-y divide-slate-100 dark:divide-slate-800">{lines.map((line) => <tr key={`${line.reservationId}:${line.equipementId}`}><td className="p-3"><p className="font-medium">{line.equipementNom}</p><p className={muted}>#{line.equipementId} · {line.categorie} · réservation #{line.reservationId}</p></td><td className="p-3"><p>{line.evenementTitre}</p><p className={muted}>Événement #{line.evenementId} · Salles {line.salleIds.length ? line.salleIds.map((id) => `#${id}`).join(', ') : 'non renseignées'}</p></td><td className="p-3 whitespace-nowrap text-xs"><p>{line.debut.replace('T', ' ')}</p><p>{line.fin.replace('T', ' ')}</p><p className={muted}>{line.dureeHeures.toLocaleString('fr-FR')} h</p></td><td className={`p-3 whitespace-nowrap font-mono ${line.depassement ? 'text-rose-700 dark:text-rose-400' : ''}`}>{formatKwh(line.consommationSimuleeKwh)}</td><td className="p-3 whitespace-nowrap font-mono">{formatKwh(line.seuilNormalKwh)}</td><td className="p-3"><span className={`inline-flex rounded-full px-2 py-1 text-xs ${line.depassement ? 'bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300' : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'}`}>{line.depassement ? 'Dépassement' : 'Conforme'}</span></td></tr>)}</tbody></table></div>;
 }
-
 export function GreenCampusModule() {
   const { hasRole, showToast } = useCampus();
   const canRead = hasRole('ADMIN', 'RESPONSABLE_MAINTENANCE');
@@ -369,4 +368,3 @@ export function GreenCampusModule() {
     </div>
   );
 }
-

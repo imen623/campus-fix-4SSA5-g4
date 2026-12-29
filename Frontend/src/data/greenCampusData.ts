@@ -8,7 +8,6 @@ export function getRelativeISODate(daysAgo: number): string {
   day.setUTCDate(day.getUTCDate() - daysAgo);
   return day.toISOString().slice(0, 10);
 }
-
 export function formatShortFrDate(iso: string): string {
   const [, month, day] = iso.split('-');
   return month && day ? `${day}/${month}` : iso;
@@ -127,5 +126,3 @@ export async function validateConsumptionFile(file: File, date: string): Promise
   });
   return { text, rowCount: rows.length - 1 };
 }
-
-

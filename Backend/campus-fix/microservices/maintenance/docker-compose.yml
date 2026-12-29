@@ -1,0 +1,42 @@
+services:
+  mysql-maintenance:
+    image: mysql:8.0
+    container_name: mysql-maintenance
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: maintenance
+    ports:
+      - "3307:3306"
+    networks:
+      - maintenance-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  maintenance:
+    build: .
+    container_name: maintenance
+    ports:
+      - "8091:8088"
+    environment:
+      DB_URL: jdbc:mysql://mysql-maintenance:3306/maintenance?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      DB_USER: root
+      DB_PASSWORD: root
+      EUREKA_URL: http://host.docker.internal:8761/eureka/
+      KEYCLOAK_ISSUER: http://host.docker.internal:8180/realms/campus-fix
+      KEYCLOAK_JWK: http://host.docker.internal:8180/realms/campus-fix/protocol/openid-connect/certs
+      RABBITMQ_HOST: host.docker.internal
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: guest
+      RABBITMQ_PASS: guest
+    depends_on:
+      mysql-maintenance:
+        condition: service_healthy
+    networks:
+      - maintenance-network
+
+networks:
+  maintenance-network:
+    driver: bridge
