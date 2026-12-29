@@ -12,6 +12,7 @@
 | **Branche Git** | `event` *(intégrée sur `main`)* |
 | **Point d'entrée API Gateway** | `http://localhost:8089` *(préfixe `/event/**`)* |
 | **Serveur Eureka** | `http://localhost:8761` |
+| **Keycloak** | `http://localhost:8180` *(realm `campus-fix`)* |
 | **Base de données** | MySQL `event_db` (`localhost:3306`, user `root`, mot de passe vide) |
 | **Profil Spring actif par défaut** | `dev` (3 événements préchargés par `DevDataLoader` si la base est vide) |
 
@@ -61,7 +62,9 @@
 
 ## 3. Ordre et commandes de démarrage (PowerShell)
 
-**Ordre obligatoire :** `1. MySQL (3306)` → `2. Eureka (8761)` → `3. Event (8085)` → `4. Gateway (8089)`
+**Ordre obligatoire :** `1. MySQL (3306)` et `Keycloak (8180)` → `2. Eureka (8761)` → `3. Event (8085)` → `4. Gateway (8089)`
+
+> **Keycloak :** la Gateway refuse toute requête sans jeton (`401`). Keycloak doit donc être démarré avec le realm `campus-fix` avant les tests.
 
 1. **MySQL** : démarrer MySQL sur le port `3306` (ex. via le panneau XAMPP → *Start MySQL*). La base `event_db` est créée automatiquement (`createDatabaseIfNotExist=true`).
 
@@ -88,9 +91,26 @@
 
 > **Délai d'enregistrement (~30 secondes) :** après le démarrage d'`event` et de `Gateway`, attendre environ **30 secondes** pour que les heartbeats Eureka et le cache du LoadBalancer de la Gateway soient synchronisés avant de tester les routes `lb://event`.
 
+### Obtenir le jeton (à faire avant tous les tests)
+
+Dans le terminal qui servira aux tests, saisir le secret du client Keycloak `campusfix-postman` (il n'est écrit dans aucun fichier) :
+```powershell
+$env:KEYCLOAK_CLIENT_SECRET = Read-Host "Secret du client"
+```
+Demander le jeton :
+```powershell
+$token = (Invoke-RestMethod -Method Post -Uri "http://localhost:8180/realms/campus-fix/protocol/openid-connect/token" -Body @{ grant_type = "client_credentials"; client_id = "campusfix-postman"; client_secret = $env:KEYCLOAK_CLIENT_SECRET }).access_token
+```
+Préparer l'en-tête utilisé par toutes les commandes du scénario :
+```powershell
+$headers = @{ Authorization = "Bearer $token" }
+```
+
+Le compte de service doit avoir le rôle `ADMIN`, qui permet toutes les étapes. Si un test répond soudain `401`, le jeton a expiré : relancer les deux dernières commandes. Détails dans [`SECURITY_EVENT.md`](SECURITY_EVENT.md).
+
 ---
 
-## 4. Tests d'infrastructure (T1, T2, T3)
+## 4. Tests d'infrastructure (T1, T2, T3, T4)
 
 ### T1 — Enregistrement dans Eureka
 - Ouvrir **http://localhost:8761/** dans le navigateur (ou vérifier en PowerShell) :
@@ -99,20 +119,36 @@
   ```
 - **Résultat attendu :** dans *Instances currently registered with Eureka*, les applications **`EVENT`** (`port 8085`) et **`GATEWAY`** (`port 8089`) apparaissent avec le statut **`UP`**.
 
-### T2 — Portail Swagger unifié de la Gateway
-- Ouvrir **http://localhost:8089/swagger-ui.html** dans le navigateur.
-- Vérifier que l'endpoint agrégé répond en `200` :
+### T2 — Documentation Swagger d'Event
+- Ouvrir **http://localhost:8085/swagger-ui.html** dans le navigateur (accès direct, public).
+- Vérifier que la documentation passe aussi par la Gateway, avec le jeton :
   ```powershell
-  (Invoke-WebRequest -Uri "http://localhost:8089/event/v3/api-docs" -UseBasicParsing).StatusCode
+  (Invoke-WebRequest -Uri "http://localhost:8089/event/v3/api-docs" -Headers $headers -UseBasicParsing).StatusCode
   ```
-- **Résultat attendu :** dans le menu déroulant en haut à droite (*Select a definition*), **`Event`** est présent et charge les endpoints `/api/events/**` depuis `/event/v3/api-docs` (`200 OK`).
+- **Résultat attendu :** Swagger affiche les endpoints `/api/events/**` avec le bouton **Authorize**, et la commande affiche `200`.
+- **Remarque :** le portail `http://localhost:8089/swagger-ui.html` répond `401` dans le navigateur, car la Gateway demande un jeton pour toutes ses pages.
 
 ### T3 — Routage Gateway vers Event
 - Tester le passage complet `Client -> Gateway (8089) -> Eureka -> Event (8085)` :
   ```powershell
-  (Invoke-WebRequest -Uri "http://localhost:8089/event/api/events" -UseBasicParsing).StatusCode
+  (Invoke-WebRequest -Uri "http://localhost:8089/event/api/events" -Headers $headers -UseBasicParsing).StatusCode
   ```
 - **Résultat attendu :** HTTP **`200 OK`** avec la liste JSON des événements de `event_db` (3 événements insérés par `DevDataLoader` si la base était vide).
+
+### T4 — Contrôle de la sécurité
+- Lecture publique, en direct sur Event et sans jeton :
+  ```powershell
+  (Invoke-WebRequest -Uri "http://localhost:8085/api/events" -UseBasicParsing).StatusCode
+  ```
+- Écriture en direct sur Event, sans jeton :
+  ```powershell
+  try { Invoke-WebRequest -Uri "http://localhost:8085/api/events/1/publish" -Method Patch -UseBasicParsing } catch { $_.Exception.Response.StatusCode.value__ }
+  ```
+- Requête via la Gateway, sans jeton :
+  ```powershell
+  try { Invoke-WebRequest -Uri "http://localhost:8089/event/api/events" -UseBasicParsing } catch { $_.Exception.Response.StatusCode.value__ }
+  ```
+- **Résultat attendu :** `200`, puis `401`, puis `401`.
 
 ---
 
@@ -131,8 +167,8 @@
 - **Corps JSON :** *(aucun)*
 - **Commande PowerShell :**
   ```powershell
-  Invoke-RestMethod -Uri "http://localhost:8089/event/api/events"
-  Invoke-RestMethod -Uri "http://localhost:8089/event/api/events?statut=PUBLIE"
+  Invoke-RestMethod -Uri "http://localhost:8089/event/api/events" -Headers $headers
+  Invoke-RestMethod -Uri "http://localhost:8089/event/api/events?statut=PUBLIE" -Headers $headers
   ```
 - **Résultat attendu :**
   - **Code HTTP :** `200 OK`
@@ -157,7 +193,7 @@
 - **Commande PowerShell :**
   ```powershell
   $body = '{"titre":"Demo Hackathon Campus","description":"Hackathon de démonstration pour la validation","dateDebut":"2026-12-20T09:00:00","dateFin":"2026-12-21T18:00:00","organisateurId":10,"capaciteMax":1}'
-  $resp = Invoke-WebRequest -Uri "http://localhost:8089/event/api/events" -Method Post -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) -UseBasicParsing
+  $resp = Invoke-WebRequest -Uri "http://localhost:8089/event/api/events" -Headers $headers -Method Post -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) -UseBasicParsing
   Write-Output "Status: $($resp.StatusCode)"
   Write-Output "Location: $($resp.Headers['Location'])"
   $created = $resp.Content | ConvertFrom-Json
@@ -178,10 +214,10 @@
 - **Corps JSON :** *(aucun)*
 - **Commande PowerShell :**
   ```powershell
-  Invoke-RestMethod -Uri "http://localhost:8089/event/api/events/$eventId"
+  Invoke-RestMethod -Uri "http://localhost:8089/event/api/events/$eventId" -Headers $headers
 
   try {
-    Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/999999" -UseBasicParsing
+    Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/999999" -Headers $headers -UseBasicParsing
   } catch {
     $sr = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
     Write-Output "Status: $($_.Exception.Response.StatusCode.value__)"
@@ -190,8 +226,8 @@
   ```
 - **Résultat attendu :**
   - Sur `$eventId` : **`200 OK`** avec les détails de `"Demo Hackathon Campus"`.
-  - Sur `999999` : **`404 Not Found`** avec JSON uniforme `ErrorResponse` :
-    - `status`: `404`, `error`: `"Not Found"`, `message`: `"Événement introuvable avec l'identifiant 999999"`, `path`: `"/api/events/999999"`.
+  - Sur `999999` : **`404 Not Found`** au format Problem Details :
+    - `status`: `404`, `title`: `"Not Found"`, `detail`: `"Événement introuvable avec l'identifiant 999999"`, `instance`: `"/api/events/999999"`.
 
 ---
 
@@ -213,7 +249,7 @@
 - **Commande PowerShell :**
   ```powershell
   $body = '{"titre":"Demo Hackathon Campus (Mis à jour)","description":"Description mise à jour pour la soutenance","dateDebut":"2026-12-20T10:00:00","dateFin":"2026-12-21T19:00:00","organisateurId":10,"capaciteMax":1}'
-  $resp = Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId" -Method Put -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) -UseBasicParsing
+  $resp = Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId" -Headers $headers -Method Put -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) -UseBasicParsing
   Write-Output "Status: $($resp.StatusCode)"
   $resp.Content
   ```
@@ -236,7 +272,7 @@
   ```powershell
   $bodyInvalid = '{"titre":"","description":"Données invalides","dateDebut":"2026-12-22T10:00:00","dateFin":"2026-12-20T09:00:00","organisateurId":10,"capaciteMax":0}'
   try {
-    Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId" -Method Put -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($bodyInvalid)) -UseBasicParsing
+    Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId" -Headers $headers -Method Put -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($bodyInvalid)) -UseBasicParsing
   } catch {
     $sr = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
     Write-Output "Status: $($_.Exception.Response.StatusCode.value__)"
@@ -244,7 +280,7 @@
   }
   ```
 - **Résultat attendu :** **`400 Bad Request`** avec :
-  - `message`: `"Échec de validation des données fournies"`
+  - `detail`: `"Échec de validation des données fournies"`
   - `errors`: map listant `titre`, `dateFinAfterDateDebut` et `capaciteMax`.
 
 ---
@@ -261,7 +297,7 @@
   ```powershell
   $regBody = '{"utilisateurId":101}'
   try {
-    Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId/registrations" -Method Post -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($regBody)) -UseBasicParsing
+    Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId/registrations" -Headers $headers -Method Post -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($regBody)) -UseBasicParsing
   } catch {
     $sr = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
     Write-Output "Status: $($_.Exception.Response.StatusCode.value__)"
@@ -269,7 +305,7 @@
   }
   ```
 - **Résultat attendu :** **`409 Conflict`** :
-  - `message`: `"Impossible de s'inscrire : l'événement n'est pas au statut PUBLIE (statut actuel : BROUILLON)"`
+  - `detail`: `"Impossible de s'inscrire : l'événement n'est pas au statut PUBLIE (statut actuel : BROUILLON)"`
 
 ---
 
@@ -278,7 +314,7 @@
 - **Corps JSON :** *(aucun)*
 - **Commande PowerShell :**
   ```powershell
-  $resp = Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId/publish" -Method Patch -UseBasicParsing
+  $resp = Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId/publish" -Headers $headers -Method Patch -UseBasicParsing
   Write-Output "Status: $($resp.StatusCode)"
   $resp.Content
   ```
@@ -297,7 +333,7 @@
 - **Commande PowerShell :**
   ```powershell
   $regBody = '{"utilisateurId":101}'
-  $resp = Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId/registrations" -Method Post -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($regBody)) -UseBasicParsing
+  $resp = Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId/registrations" -Headers $headers -Method Post -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($regBody)) -UseBasicParsing
   Write-Output "Status: $($resp.StatusCode)"
   Write-Output "Location: $($resp.Headers['Location'])"
   $resp.Content
@@ -318,7 +354,7 @@
   ```powershell
   $regBody = '{"utilisateurId":101}'
   try {
-    Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId/registrations" -Method Post -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($regBody)) -UseBasicParsing
+    Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId/registrations" -Headers $headers -Method Post -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($regBody)) -UseBasicParsing
   } catch {
     $sr = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
     Write-Output "Status: $($_.Exception.Response.StatusCode.value__)"
@@ -326,7 +362,7 @@
   }
   ```
 - **Résultat attendu :** **`409 Conflict`** :
-  - `message`: `"L'utilisateur 101 est déjà inscrit à cet événement."`
+  - `detail`: `"L'utilisateur 101 est déjà inscrit à cet événement."`
 
 ---
 
@@ -343,7 +379,7 @@
   ```powershell
   $regBody2 = '{"utilisateurId":102}'
   try {
-    Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId/registrations" -Method Post -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($regBody2)) -UseBasicParsing
+    Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId/registrations" -Headers $headers -Method Post -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($regBody2)) -UseBasicParsing
   } catch {
     $sr = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
     Write-Output "Status: $($_.Exception.Response.StatusCode.value__)"
@@ -351,7 +387,7 @@
   }
   ```
 - **Résultat attendu :** **`409 Conflict`** :
-  - `message`: `"La capacité maximale de l'événement (1 places) est atteinte."`
+  - `detail`: `"La capacité maximale de l'événement (1 places) est atteinte."`
 
 ---
 
@@ -362,8 +398,8 @@
 - **Corps JSON :** *(aucun)*
 - **Commande PowerShell :**
   ```powershell
-  Invoke-RestMethod -Uri "http://localhost:8089/event/api/events/$eventId/registrations"
-  Invoke-RestMethod -Uri "http://localhost:8089/event/api/events/users/101/registrations"
+  Invoke-RestMethod -Uri "http://localhost:8089/event/api/events/$eventId/registrations" -Headers $headers
+  Invoke-RestMethod -Uri "http://localhost:8089/event/api/events/users/101/registrations" -Headers $headers
   ```
 - **Résultat attendu :** **`200 OK`** avec la liste des participations correspondantes.
 
@@ -374,7 +410,7 @@
 - **Corps JSON :** *(aucun)*
 - **Commande PowerShell :**
   ```powershell
-  $resp = Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId/registrations/101" -Method Delete -UseBasicParsing
+  $resp = Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId/registrations/101" -Headers $headers -Method Delete -UseBasicParsing
   Write-Output "Status: $($resp.StatusCode)"
   ```
 - **Résultat attendu :** **`204 No Content`** (la participation en base passe au statut `ANNULE`, ce qui libère la place).
@@ -386,7 +422,7 @@
 - **Corps JSON :** *(aucun)*
 - **Commande PowerShell :**
   ```powershell
-  $resp = Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId/cancel" -Method Patch -UseBasicParsing
+  $resp = Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId/cancel" -Headers $headers -Method Patch -UseBasicParsing
   Write-Output "Status: $($resp.StatusCode)"
   $resp.Content
   ```
@@ -411,7 +447,7 @@
   ```powershell
   $body = '{"titre":"Demo Modification Interdite","description":"Ne doit pas passer car l''événement est annulé","dateDebut":"2026-12-20T10:00:00","dateFin":"2026-12-21T19:00:00","organisateurId":10,"capaciteMax":10}'
   try {
-    Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId" -Method Put -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) -UseBasicParsing
+    Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId" -Headers $headers -Method Put -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) -UseBasicParsing
   } catch {
     $sr = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
     Write-Output "Status: $($_.Exception.Response.StatusCode.value__)"
@@ -419,7 +455,7 @@
   }
   ```
 - **Résultat attendu :** **`409 Conflict`** :
-  - `message`: `"Impossible de modifier un événement avec le statut ANNULE"`
+  - `detail`: `"Impossible de modifier un événement avec le statut ANNULE"`
 
 ---
 
@@ -431,11 +467,11 @@
 - **Corps JSON :** *(aucun)*
 - **Commande PowerShell :**
   ```powershell
-  $resp = Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId" -Method Delete -UseBasicParsing
+  $resp = Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId" -Headers $headers -Method Delete -UseBasicParsing
   Write-Output "Delete Status: $($resp.StatusCode)"
 
   try {
-    Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId" -UseBasicParsing
+    Invoke-WebRequest -Uri "http://localhost:8089/event/api/events/$eventId" -Headers $headers -UseBasicParsing
   } catch {
     $sr = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
     Write-Output "Get after delete Status: $($_.Exception.Response.StatusCode.value__)"
@@ -468,7 +504,7 @@ Lorsqu'un événement est créé avec un `salleId` non nul (`room.validation.ena
   ```powershell
   $bodyRoom = '{"titre":"Demo Avec Salle","description":"Vérifie la réservation synchrone de la salle 1","dateDebut":"2026-12-28T09:00:00","dateFin":"2026-12-28T12:00:00","salleId":1,"organisateurId":10,"capaciteMax":30}'
   try {
-    $resp = Invoke-WebRequest -Uri "http://localhost:8089/event/api/events" -Method Post -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($bodyRoom)) -UseBasicParsing
+    $resp = Invoke-WebRequest -Uri "http://localhost:8089/event/api/events" -Headers $headers -Method Post -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($bodyRoom)) -UseBasicParsing
     Write-Output "Status: $($resp.StatusCode)"
     $resp.Content
   } catch {
@@ -483,13 +519,34 @@ Lorsqu'un événement est créé avec un `salleId` non nul (`room.validation.ena
   - **`400 Bad Request`** : la salle n'existe pas dans `room-resource` (`"Salle introuvable : ..."`).
   - **`503 Service Unavailable`** : `room-resource` est arrêté ou injoignable (`"Le service Room & Resource est actuellement indisponible..."`).
 
+**Suite — modifier puis supprimer cet événement** (`room-resource` démarré, après un `201` ci-dessus) :
+
+Garder l'identifiant de l'événement et voir sa réservation :
+```powershell
+$roomEventId = ($resp.Content | ConvertFrom-Json).id
+(Invoke-RestMethod -Uri "http://localhost:8086/api/reservations?eventId=$roomEventId") | Select-Object id, statut, dateDebut, dateFin
+```
+Changer les dates :
+```powershell
+$bodyRoom2 = '{"titre":"Demo Avec Salle","dateDebut":"2026-12-29T09:00:00","dateFin":"2026-12-29T12:00:00","salleId":1,"organisateurId":10,"capaciteMax":30}'
+Invoke-RestMethod -Uri "http://localhost:8089/event/api/events/$roomEventId" -Headers $headers -Method Put -ContentType "application/json" -Body $bodyRoom2
+(Invoke-RestMethod -Uri "http://localhost:8086/api/reservations?eventId=$roomEventId") | Select-Object id, statut, dateDebut, dateFin
+```
+Supprimer l'événement :
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8089/event/api/events/$roomEventId" -Headers $headers -Method Delete
+(Invoke-RestMethod -Uri "http://localhost:8086/api/reservations?eventId=$roomEventId") | Select-Object id, statut, dateDebut, dateFin
+```
+- **Résultat attendu :** après la modification, l'ancienne réservation est `ANNULEE` et une nouvelle existe au 29 décembre ; après la suppression, toutes sont `ANNULEE`.
+
 ---
 
 ## 6. Grille de validation finale
 
 - [ ] **T1** : Eureka (`http://localhost:8761/`) affiche `EVENT` (port `8085`) et `GATEWAY` (port `8089`) en `UP`
-- [ ] **T2** : Swagger unifié (`http://localhost:8089/swagger-ui.html`) charge la définition `Event` (`/event/v3/api-docs`)
-- [ ] **T3** : `GET http://localhost:8089/event/api/events` retourne `200 OK`
+- [ ] **T2** : Swagger d'Event (`http://localhost:8085/swagger-ui.html`) s'affiche et `/event/v3/api-docs` répond `200` via la Gateway avec un jeton
+- [ ] **T3** : `GET http://localhost:8089/event/api/events` avec un jeton retourne `200 OK`
+- [ ] **T4** : sans jeton, une écriture sur Event et toute requête via la Gateway retournent `401 Unauthorized`
 - [ ] **Filtres** : `GET http://localhost:8089/event/api/events?statut=PUBLIE` retourne `200 OK`
 - [ ] **Création** : `POST /event/api/events` (sans `salleId`) retourne `201 Created`, header `Location` et `statut: BROUILLON`
 - [ ] **Lecture par ID** : `200 OK` sur ID valide et `404 Not Found` sur ID `999999`
@@ -503,14 +560,16 @@ Lorsqu'un événement est créé avec un `salleId` non nul (`room.validation.ena
 - [ ] **Désinscription** : `DELETE /registrations/{utilisateurId}` retourne `204 No Content`
 - [ ] **Annulation & verrouillage** : `PATCH /cancel` retourne `200 OK` (`ANNULE`), puis `PUT` sur cet événement retourne `409 Conflict`
 - [ ] **Suppression** : `DELETE /event/api/events/{id}` retourne `204 No Content`, puis `GET` retourne `404 Not Found`
+- [ ] **Salle** *(avec `room-resource`)* : changer les dates remplace la réservation, supprimer l'événement la passe à `ANNULEE`
 
 ---
 
 ## 7. Points à connaître pendant la démonstration
 
-1. **Swagger unifié de la Gateway (`http://localhost:8089/swagger-ui.html`) et CORS :**
+1. **Swagger et CORS :**
+   - Le portail unifié de la Gateway (`http://localhost:8089/swagger-ui.html`) demande un jeton : dans un navigateur, il répond `401`. Utiliser le Swagger direct d'`event` et son bouton **Authorize** (coller le jeton sans le mot `Bearer`).
    - `OpenAPIConfig` configure `.url("../")` pour permettre l'exécution via le préfixe `/event` de la Gateway.
-   - Si toutefois le navigateur bloque *Try it out* (erreur CORS ou redirection d'URL) sur le portail Swagger de la Gateway, il suffit d'utiliser **Postman** (`http://localhost:8089/event/...`), **`Invoke-WebRequest`** (PowerShell), **`curl`**, ou le Swagger direct d'`event` sur **`http://localhost:8085/swagger-ui.html`**.
+   - Pour tester à travers la Gateway, utiliser **Postman** (`http://localhost:8089/event/...`), **`Invoke-WebRequest`** (PowerShell) ou **`curl`**, toujours avec le jeton.
 
 2. **Validation stricte des dates (`EvenementRequest`) :**
    - `dateDebut` et `dateFin` sont obligatoires (`@NotNull`, format ISO-8601 `yyyy-MM-ddTHH:mm:ss`).

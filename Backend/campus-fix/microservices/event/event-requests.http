@@ -3,6 +3,11 @@
 ### URL de base : http://localhost:8085
 ### ==============================================================================
 
+### Les écritures et les listes d'inscriptions demandent un jeton Keycloak (docs/SECURITY_EVENT.md).
+### Avant de les lancer, créer à côté de ce fichier "http-client.private.env.json" (ignoré par Git) :
+###   { "dev": { "token": "COLLER_LE_JETON_ICI" } }
+### puis choisir l'environnement "dev" en haut de l'éditeur. Avec SECURITY_ENABLED=false, le jeton est ignoré.
+
 @baseUrl = http://localhost:8085
 
 ### ------------------------------------------------------------------------------
@@ -11,6 +16,7 @@
 
 ### 1.1 Cas nominal : Création d'un événement valide sans salleId (201 Created)
 POST {{baseUrl}}/api/events
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -32,6 +38,7 @@ Content-Type: application/json
 
 ### 1.2 Cas optionnel : Création avec salleId (réserve la salle via Room & Resource)
 POST {{baseUrl}}/api/events
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -46,6 +53,7 @@ Content-Type: application/json
 
 ### 1.3 Cas d'erreur : Validation échouée (date de fin antérieure à début) (400 Bad Request)
 POST {{baseUrl}}/api/events
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -59,6 +67,7 @@ Content-Type: application/json
 
 ### 1.4 Cas d'erreur : Titre vide et capacité négative (400 Bad Request)
 POST {{baseUrl}}/api/events
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -107,6 +116,7 @@ Accept: application/json
 
 ### 4.1 Cas nominal : Modification réussie d'un événement (200 OK)
 PUT {{baseUrl}}/api/events/2
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -121,6 +131,7 @@ Content-Type: application/json
 
 ### 4.2 Cas d'erreur : Modification d'un événement inexistant (404 Not Found)
 PUT {{baseUrl}}/api/events/999999
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -135,6 +146,7 @@ Content-Type: application/json
 
 ### 4.3 Cas d'erreur : Modification avec données invalides (400 Bad Request)
 PUT {{baseUrl}}/api/events/2
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -153,10 +165,12 @@ Content-Type: application/json
 
 ### 5.1 Cas nominal : Publication d'un événement au statut BROUILLON (200 OK)
 PATCH {{baseUrl}}/api/events/2/publish
+Authorization: Bearer {{token}}
 Accept: application/json
 
 ### 5.2 Cas d'erreur : Publication d'un événement inexistant (404 Not Found)
 PATCH {{baseUrl}}/api/events/999999/publish
+Authorization: Bearer {{token}}
 Accept: application/json
 
 
@@ -166,14 +180,17 @@ Accept: application/json
 
 ### 6.1 Cas nominal : Annulation d'un événement existant (200 OK)
 PATCH {{baseUrl}}/api/events/3/cancel
+Authorization: Bearer {{token}}
 Accept: application/json
 
 ### 6.2 Cas d'erreur : Annulation d'un événement inexistant (404 Not Found)
 PATCH {{baseUrl}}/api/events/999999/cancel
+Authorization: Bearer {{token}}
 Accept: application/json
 
 ### 6.3 Cas d'erreur : Conflit de publication sur un événement annulé (409 Conflict)
 PATCH {{baseUrl}}/api/events/3/publish
+Authorization: Bearer {{token}}
 Accept: application/json
 
 
@@ -183,6 +200,7 @@ Accept: application/json
 
 ### 7.1 Cas nominal : Inscription réussie à un événement publié (201 Created)
 POST {{baseUrl}}/api/events/1/registrations
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -198,6 +216,7 @@ Content-Type: application/json
 
 ### 7.2 Cas d'erreur : Double inscription du même utilisateur (409 Conflict)
 POST {{baseUrl}}/api/events/1/registrations
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -206,6 +225,7 @@ Content-Type: application/json
 
 ### 7.3 Cas d'erreur : Inscription à un événement annulé ou non publié (409 Conflict)
 POST {{baseUrl}}/api/events/3/registrations
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -214,6 +234,7 @@ Content-Type: application/json
 
 ### 7.4 Cas d'erreur : Inscription à un événement inexistant (404 Not Found)
 POST {{baseUrl}}/api/events/999999/registrations
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -222,6 +243,7 @@ Content-Type: application/json
 
 ### 7.5 Cas d'erreur : Corps de requête sans utilisateurId (400 Bad Request)
 POST {{baseUrl}}/api/events/1/registrations
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {}
@@ -233,10 +255,12 @@ Content-Type: application/json
 
 ### 8.1 Cas nominal : Liste des inscriptions à l'événement 1 (200 OK)
 GET {{baseUrl}}/api/events/1/registrations
+Authorization: Bearer {{token}}
 Accept: application/json
 
 ### 8.2 Cas d'erreur : Événement inexistant (404 Not Found)
 GET {{baseUrl}}/api/events/999999/registrations
+Authorization: Bearer {{token}}
 Accept: application/json
 
 
@@ -246,10 +270,12 @@ Accept: application/json
 
 ### 9.1 Cas nominal : Liste des participations de l'utilisateur 101 (200 OK)
 GET {{baseUrl}}/api/events/users/101/registrations
+Authorization: Bearer {{token}}
 Accept: application/json
 
 ### 9.2 Cas nominal : Utilisateur sans participations (200 OK liste vide)
 GET {{baseUrl}}/api/events/users/888888/registrations
+Authorization: Bearer {{token}}
 Accept: application/json
 
 
@@ -259,9 +285,11 @@ Accept: application/json
 
 ### 10.1 Cas nominal : Annulation de l'inscription (204 No Content)
 DELETE {{baseUrl}}/api/events/1/registrations/101
+Authorization: Bearer {{token}}
 
 ### 10.2 Cas d'erreur : Participation inexistante (404 Not Found)
 DELETE {{baseUrl}}/api/events/1/registrations/999999
+Authorization: Bearer {{token}}
 
 
 ### ------------------------------------------------------------------------------
@@ -270,6 +298,20 @@ DELETE {{baseUrl}}/api/events/1/registrations/999999
 
 ### 11.1 Cas nominal : Suppression d'un événement existant (204 No Content)
 DELETE {{baseUrl}}/api/events/2
+Authorization: Bearer {{token}}
 
 ### 11.2 Cas d'erreur : Suppression d'un événement inexistant (404 Not Found)
 DELETE {{baseUrl}}/api/events/999999
+Authorization: Bearer {{token}}
+
+
+### ------------------------------------------------------------------------------
+### 12. Sécurité (sauf si SECURITY_ENABLED=false)
+### ------------------------------------------------------------------------------
+
+### 12.1 Écriture sans jeton (401 Unauthorized)
+PATCH {{baseUrl}}/api/events/1/publish
+
+### 12.2 Liste des inscriptions sans jeton (401 Unauthorized)
+GET {{baseUrl}}/api/events/1/registrations
+Accept: application/json

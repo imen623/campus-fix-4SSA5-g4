@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -24,8 +25,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -176,6 +180,20 @@ class EvenementServiceTest {
     }
 
     @Test
+    @DisplayName("Annuler un événement sans salle ne doit pas appeler Room & Resource")
+    void annulerEvenement_SansSalle_AucunAppel() {
+        evenement.setSalleId(null);
+        when(evenementRepository.findById(1L)).thenReturn(Optional.of(evenement));
+        when(evenementRepository.save(evenement)).thenReturn(evenement);
+
+        evenementService.annulerEvenement(1L);
+
+        assertEquals(StatutEvenement.ANNULE, evenement.getStatut());
+        verify(evenementRepository).save(evenement);
+        verifyNoInteractions(roomResourceServiceValidator);
+    }
+
+    @Test
     @DisplayName("Doit refuser l'annulation d'un événement déjà TERMINE")
     void annulerEvenement_StatutTermine_DoitLeverConflictException() {
         // Given
@@ -189,5 +207,79 @@ class EvenementServiceTest {
         assertEquals("Impossible d'annuler un événement déjà terminé.", exception.getMessage());
         verify(evenementRepository, never()).save(any());
         verify(roomResourceServiceValidator, never()).annulerReservations(any());
+    }
+
+    @Test
+    @DisplayName("Modifier la salle doit remplacer la réservation, avec l'ancienne salle en référence")
+    void modifierEvenement_SalleChangee_RemplaceReservation() {
+        Evenement ancien = modifierAvec(202L, evenement.getDateDebut(), evenement.getDateFin());
+
+        assertEquals(101L, ancien.getSalleId());
+        assertEquals(202L, evenement.getSalleId());
+    }
+
+    @Test
+    @DisplayName("Modifier les dates doit remplacer la réservation")
+    void modifierEvenement_DatesChangees_RemplaceReservation() {
+        LocalDateTime ancienDebut = evenement.getDateDebut();
+        Evenement ancien = modifierAvec(101L, ancienDebut.plusDays(7), evenement.getDateFin().plusDays(7));
+
+        assertEquals(ancienDebut, ancien.getDateDebut());
+    }
+
+    @Test
+    @DisplayName("Modifier seulement le titre ne doit pas appeler Room & Resource")
+    void modifierEvenement_TitreSeul_ReservationInchangee() {
+        when(evenementRepository.findById(1L)).thenReturn(Optional.of(evenement));
+        when(evenementRepository.save(evenement)).thenReturn(evenement);
+        doAnswer(invocation -> {
+            evenement.setTitre("Nouveau titre");
+            return null;
+        }).when(evenementMapper).updateEntityFromRequest(evenement, request);
+
+        evenementService.modifierEvenement(1L, request);
+
+        verifyNoInteractions(roomResourceServiceValidator);
+    }
+
+    @Test
+    @DisplayName("Supprimer un événement doit libérer sa salle")
+    void supprimerEvenement_AvecSalle_LibereSalle() {
+        when(evenementRepository.findById(1L)).thenReturn(Optional.of(evenement));
+
+        evenementService.supprimerEvenement(1L);
+
+        verify(evenementRepository).delete(evenement);
+        verify(roomResourceServiceValidator).annulerReservations(1L);
+    }
+
+    @Test
+    @DisplayName("Supprimer un événement sans salle ne doit pas appeler Room & Resource")
+    void supprimerEvenement_SansSalle_AucunAppel() {
+        evenement.setSalleId(null);
+        when(evenementRepository.findById(1L)).thenReturn(Optional.of(evenement));
+
+        evenementService.supprimerEvenement(1L);
+
+        verify(evenementRepository).delete(evenement);
+        verifyNoInteractions(roomResourceServiceValidator);
+    }
+
+    /** Lance une modification et renvoie l'ancien état transmis au remplacement de la réservation. */
+    private Evenement modifierAvec(Long salleId, LocalDateTime debut, LocalDateTime fin) {
+        when(evenementRepository.findById(1L)).thenReturn(Optional.of(evenement));
+        when(evenementRepository.save(evenement)).thenReturn(evenement);
+        doAnswer(invocation -> {
+            evenement.setSalleId(salleId);
+            evenement.setDateDebut(debut);
+            evenement.setDateFin(fin);
+            return null;
+        }).when(evenementMapper).updateEntityFromRequest(evenement, request);
+
+        evenementService.modifierEvenement(1L, request);
+
+        ArgumentCaptor<Evenement> ancien = ArgumentCaptor.forClass(Evenement.class);
+        verify(roomResourceServiceValidator).remplacerReservation(ancien.capture(), same(evenement));
+        return ancien.getValue();
     }
 }

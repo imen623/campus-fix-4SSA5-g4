@@ -9,13 +9,16 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import tn.esprit.campusfix.roomresource.dto.RessourceRequestDTO;
 import tn.esprit.campusfix.roomresource.dto.RessourceResponseDTO;
 import tn.esprit.campusfix.roomresource.enums.RessourceStatus;
 import tn.esprit.campusfix.roomresource.enums.RessourceType;
 import tn.esprit.campusfix.roomresource.service.RessourceService;
 
+import java.net.URI;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -33,10 +36,13 @@ public class RessourceController {
             @ApiResponse(responseCode = "201", description = "Ressource creee avec succes"),
             @ApiResponse(responseCode = "400", description = "Donnees invalides ou champs obligatoires manquants")
     })
+    @PreAuthorize("hasAnyRole('ADMIN', 'RESPONSABLE_MAINTENANCE')")
     @PostMapping
     public ResponseEntity<RessourceResponseDTO> createRessource(@Valid @RequestBody RessourceRequestDTO dto) {
         RessourceResponseDTO created = ressourceService.createRessource(dto);
-        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+        URI location = ServletUriComponentsBuilder.fromCurrentRequest()
+                .path("/{id}").buildAndExpand(created.getId()).toUri();
+        return ResponseEntity.created(location).body(created);
     }
 
     @Operation(summary = "Lister les ressources", description = "Consulte toutes les ressources avec filtrage optionnel par type, categorie, localisation ou statut.")
@@ -75,6 +81,7 @@ public class RessourceController {
             @ApiResponse(responseCode = "400", description = "Donnees invalides"),
             @ApiResponse(responseCode = "404", description = "Ressource introuvable")
     })
+    @PreAuthorize("hasAnyRole('ADMIN', 'RESPONSABLE_MAINTENANCE')")
     @PutMapping("/{id}")
     public ResponseEntity<RessourceResponseDTO> updateRessource(
             @PathVariable Long id,
@@ -85,8 +92,10 @@ public class RessourceController {
     @Operation(summary = "Supprimer une ressource", description = "Retire une ressource de la base de donnees.")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Ressource supprimee avec succes"),
+            @ApiResponse(responseCode = "409", description = "Ressource liee a des reservations"),
             @ApiResponse(responseCode = "404", description = "Ressource introuvable")
     })
+    @PreAuthorize("hasAnyRole('ADMIN', 'RESPONSABLE_MAINTENANCE')")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteRessource(@PathVariable Long id) {
@@ -98,6 +107,7 @@ public class RessourceController {
             @ApiResponse(responseCode = "200", description = "Statut modifie avec succes"),
             @ApiResponse(responseCode = "404", description = "Ressource introuvable")
     })
+    @PreAuthorize("hasAnyRole('ADMIN', 'RESPONSABLE_MAINTENANCE')")
     @PatchMapping("/{id}/statut")
     public ResponseEntity<RessourceResponseDTO> updateStatut(
             @PathVariable Long id,

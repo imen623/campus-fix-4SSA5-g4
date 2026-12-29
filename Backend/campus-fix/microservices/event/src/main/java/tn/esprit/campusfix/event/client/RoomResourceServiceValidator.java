@@ -84,7 +84,7 @@ public class RoomResourceServiceValidator {
     /**
      * Annule toutes les réservations de salle encore actives rattachées à un événement.
      *
-     * @param eventId Identifiant de l'événement annulé
+     * @param eventId Identifiant de l'événement annulé ou supprimé
      */
     public void annulerReservations(Long eventId) {
         if (!roomValidationEnabled) {
@@ -92,15 +92,91 @@ public class RoomResourceServiceValidator {
             return;
         }
         try {
-            List<ReservationSalleResponse> reservations = roomResourceClient.reservationsParEvenement(eventId);
-            for (ReservationSalleResponse reservation : reservations) {
-                if (!"ANNULEE".equals(reservation.getStatut())) {
-                    roomResourceClient.annulerReservation(reservation.getId());
-                    log.info("Réservation {} annulée suite à l'annulation de l'événement {}", reservation.getId(), eventId);
-                }
-            }
+            annuler(reservationsActives(eventId));
         } catch (FeignException ex) {
             throw traduireErreur(ex, "l'annulation des réservations de l'événement " + eventId);
+        }
+    }
+
+    /**
+     * Remplace la réservation d'un événement dont la salle ou le créneau a changé.
+     * La nouvelle salle est réservée avant de libérer l'ancienne : en cas de refus, rien n'est perdu.
+     *
+     * @param ancien  Salle et créneau avant la modification
+     * @param nouveau Événement modifié (sans salle, les réservations sont seulement annulées)
+     */
+    public void remplacerReservation(Evenement ancien, Evenement nouveau) {
+        if (!roomValidationEnabled) {
+            log.warn("Réservation distante désactivée (room.validation.enabled=false) : réservation de l'événement {} inchangée.", nouveau.getId());
+            return;
+        }
+        String operation = "la modification de la réservation de l'événement " + nouveau.getId();
+        List<ReservationSalleResponse> anciennes;
+        try {
+            anciennes = reservationsActives(nouveau.getId());
+            if (bloqueSonPropreCreneau(anciennes, ancien, nouveau)) {
+                // La réservation confirmée de l'événement ferait refuser le nouveau créneau : la libérer d'abord.
+                annuler(anciennes);
+                reserverOuRestaurer(ancien, nouveau);
+                return;
+            }
+        } catch (FeignException ex) {
+            throw traduireErreur(ex, operation);
+        }
+
+        ReservationSalleResponse nouvelle = reserverSalle(nouveau);
+        try {
+            annuler(anciennes);
+        } catch (FeignException ex) {
+            if (nouvelle != null) {
+                annulerSansEchec(nouvelle);
+            }
+            throw traduireErreur(ex, operation);
+        }
+    }
+
+    private void reserverOuRestaurer(Evenement ancien, Evenement nouveau) {
+        try {
+            reserverSalle(nouveau);
+        } catch (RuntimeException refus) {
+            try {
+                // Recréée au statut EN_ATTENTE : elle devra être confirmée de nouveau.
+                reserverSalle(ancien);
+            } catch (RuntimeException ex) {
+                log.error("Ancienne réservation de l'événement {} non restaurée : {}", ancien.getId(), ex.getMessage());
+            }
+            throw refus;
+        }
+    }
+
+    /** Room & Resource ne refuse un créneau que s'il chevauche une réservation CONFIRMEE de la même salle. */
+    private static boolean bloqueSonPropreCreneau(List<ReservationSalleResponse> anciennes,
+                                                  Evenement ancien, Evenement nouveau) {
+        return nouveau.getSalleId() != null
+                && nouveau.getSalleId().equals(ancien.getSalleId())
+                && ancien.getDateDebut().isBefore(nouveau.getDateFin())
+                && ancien.getDateFin().isAfter(nouveau.getDateDebut())
+                && anciennes.stream().anyMatch(reservation -> "CONFIRMEE".equals(reservation.getStatut()));
+    }
+
+    private List<ReservationSalleResponse> reservationsActives(Long eventId) {
+        return roomResourceClient.reservationsParEvenement(eventId).stream()
+                .filter(reservation -> !"ANNULEE".equals(reservation.getStatut()))
+                .toList();
+    }
+
+    private void annuler(List<ReservationSalleResponse> reservations) {
+        for (ReservationSalleResponse reservation : reservations) {
+            roomResourceClient.annulerReservation(reservation.getId());
+            log.info("Réservation {} annulée", reservation.getId());
+        }
+    }
+
+    private void annulerSansEchec(ReservationSalleResponse reservation) {
+        try {
+            roomResourceClient.annulerReservation(reservation.getId());
+        } catch (FeignException ex) {
+            log.error("Réservation {} à annuler manuellement dans Room & Resource : {}", reservation.getId(), ex.getMessage());
         }
     }
 

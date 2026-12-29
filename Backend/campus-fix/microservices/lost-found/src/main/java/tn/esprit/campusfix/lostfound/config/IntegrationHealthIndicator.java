@@ -10,7 +10,7 @@ public class IntegrationHealthIndicator implements HealthIndicator {
 
     private final boolean mockMode;
 
-    public IntegrationHealthIndicator(@Value("${integration.mock-enabled:true}") boolean mockMode) {
+    public IntegrationHealthIndicator(@Value("${integration.mock-enabled:false}") boolean mockMode) {
         this.mockMode = mockMode;
     }
 

@@ -16,6 +16,7 @@ import tn.esprit.campusfix.lostfound.dto.response.DeclarationStatsDTO;
 import tn.esprit.campusfix.lostfound.entity.CategorieObjet;
 import tn.esprit.campusfix.lostfound.entity.StatutDeclaration;
 import tn.esprit.campusfix.lostfound.entity.TypeDeclaration;
+import tn.esprit.campusfix.lostfound.service.AccesService;
 import tn.esprit.campusfix.lostfound.service.DeclarationService;
 
 @RestController
@@ -24,14 +25,17 @@ import tn.esprit.campusfix.lostfound.service.DeclarationService;
 public class DeclarationController {
 
     private final DeclarationService declarationService;
+    private final AccesService accesService;
 
-    public DeclarationController(DeclarationService declarationService) {
+    public DeclarationController(DeclarationService declarationService, AccesService accesService) {
         this.declarationService = declarationService;
+        this.accesService = accesService;
     }
 
     @PostMapping
     @Operation(summary = "Créer une déclaration (objet perdu ou trouvé)")
     public ResponseEntity<DeclarationResponseDTO> create(@Valid @RequestBody DeclarationRequestDTO request) {
+        request.setUserId(accesService.resoudreAuteur(request.getUserId()));
         return ResponseEntity.status(HttpStatus.CREATED).body(declarationService.createDeclaration(request));
     }
 
@@ -55,12 +59,14 @@ public class DeclarationController {
     @Operation(summary = "Modifier une déclaration")
     public ResponseEntity<DeclarationResponseDTO> update(@PathVariable Long id,
                                                           @Valid @RequestBody DeclarationRequestDTO request) {
+        accesService.verifierDeclaration(id);
         return ResponseEntity.ok(declarationService.updateDeclaration(id, request));
     }
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Supprimer une déclaration")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
+        accesService.verifierDeclaration(id);
         declarationService.deleteDeclaration(id);
         return ResponseEntity.noContent().build();
     }
@@ -69,6 +75,7 @@ public class DeclarationController {
     @Operation(summary = "Mettre à jour le statut d'une déclaration")
     public ResponseEntity<DeclarationResponseDTO> updateStatut(@PathVariable Long id,
                                                                 @Valid @RequestBody DeclarationStatutUpdateDTO request) {
+        accesService.verifierDeclaration(id);
         return ResponseEntity.ok(declarationService.updateStatut(id, request));
     }
 

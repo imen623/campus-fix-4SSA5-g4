@@ -31,3 +31,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Jetons locaux du client HTTP IntelliJ ###
+http-client.private.env.json

@@ -13,11 +13,6 @@ import org.springframework.web.bind.annotation.RestController;
 import tn.esprit.campusfix.roomresource.dto.RessourceResponseDTO;
 import tn.esprit.campusfix.roomresource.service.RessourceService;
 
-/**
- * Point d'acces en lecture seule pour les autres microservices (training-workshop, lost-found)
- * dont les clients Feign appellent GET /api/rooms/{id}.
- * Il reutilise le service existant : aucune logique metier ni entite n'est modifiee.
- */
 @RestController
 @RequestMapping("/api/rooms")
 @RequiredArgsConstructor
