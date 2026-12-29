@@ -22,7 +22,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
-/** Appels HTTP reels avec securite active ; seul le decodage du jeton est simule. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "room-resource.security.enabled=true")
 class RoomResourceApiTest {
@@ -69,6 +68,7 @@ class RoomResourceApiTest {
         HttpResponse<String> created = call("POST", "/api/ressources", "admin", room);
         assertEquals(201, created.statusCode(), created.body());
         String roomId = id(created);
+        assertTrue(created.headers().firstValue("Location").orElse("").endsWith("/api/ressources/" + roomId));
 
         String booking = "{\"dateDebut\":\"2030-01-10T09:00:00\",\"dateFin\":\"2030-01-10T10:00:00\","
                 + "\"motif\":\"TD\",\"userId\":1,\"ressourceIds\":[" + roomId + "]}";
@@ -76,11 +76,19 @@ class RoomResourceApiTest {
         assertEquals(201, reservation.statusCode(), reservation.body());
         String path = "/api/reservations/" + reservation.body().replaceAll("^\\{.*?\"id\":(\\d+).*$", "$1");
 
+        assertEquals(403, call("PATCH", path + "/statut", "alice", "{\"statut\":\"CONFIRMEE\"}").statusCode());
+        assertEquals(403, call("DELETE", "/api/ressources/" + roomId, "alice", null).statusCode());
         assertEquals(403, call("PUT", path, "bob", booking).statusCode());
         assertEquals(403, call("DELETE", path, "bob", null).statusCode());
         HttpResponse<String> updated = call("PUT", path, "alice", booking.replace("TD", "TP"));
         assertEquals(200, updated.statusCode(), updated.body());
         assertTrue(updated.body().contains("\"motif\":\"TP\""), updated.body());
+
+        HttpResponse<String> automatic = call("POST", "/api/reservations", "bob", booking.replace("\"userId\":1,", ""));
+        assertEquals(201, automatic.statusCode(), automatic.body());
+        assertTrue(automatic.body().contains("\"userId\":0") && automatic.body().contains("\"mine\":true"), automatic.body());
+        String mine = call("GET", "/api/reservations/mine", "bob", null).body();
+        assertTrue(mine.contains("\"motif\":\"TD\"") && !mine.contains("\"motif\":\"TP\""), mine);
 
         HttpResponse<String> blocked = call("DELETE", "/api/ressources/" + roomId, "admin", null);
         assertEquals(409, blocked.statusCode(), blocked.body());

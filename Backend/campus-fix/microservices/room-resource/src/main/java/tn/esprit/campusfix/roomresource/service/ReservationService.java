@@ -19,6 +19,8 @@ public interface ReservationService {
 
     List<ReservationResponseDTO> getReservationsByUserId(Long userId);
 
+    List<ReservationResponseDTO> getMyReservations();
+
     List<ReservationResponseDTO> getReservationsByEventId(Long eventId);
 
     List<ReservationResponseDTO> getReservationsByStatut(ReservationStatus statut);

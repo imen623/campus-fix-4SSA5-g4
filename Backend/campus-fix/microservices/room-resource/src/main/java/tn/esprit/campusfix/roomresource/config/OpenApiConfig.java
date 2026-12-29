@@ -18,7 +18,6 @@ import java.util.List;
 @Configuration
 public class OpenApiConfig {
 
-    /** Documente les refus de securite communs a tous les endpoints. */
     @Bean
     public OperationCustomizer securityResponses() {
         return (operation, handlerMethod) -> {

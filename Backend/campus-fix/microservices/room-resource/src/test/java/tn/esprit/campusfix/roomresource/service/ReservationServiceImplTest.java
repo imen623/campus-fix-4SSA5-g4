@@ -44,8 +44,7 @@ class ReservationServiceImplTest {
     void setUp() {
         service = new ReservationServiceImpl(
                 reservationRepository,
-                ressourceRepository,
-                new RessourceServiceImpl(ressourceRepository, reservationRepository)
+                ressourceRepository
         );
     }
 

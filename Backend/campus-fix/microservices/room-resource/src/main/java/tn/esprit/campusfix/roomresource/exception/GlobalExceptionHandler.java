@@ -18,11 +18,6 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Erreurs au format Problem Details (RFC 9457). La propriete "message" reprend "detail"
- * pour les clients existants. Les erreurs standard de Spring MVC (400, 404, 405, 415)
- * sont gerees par la classe parente.
- */
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 

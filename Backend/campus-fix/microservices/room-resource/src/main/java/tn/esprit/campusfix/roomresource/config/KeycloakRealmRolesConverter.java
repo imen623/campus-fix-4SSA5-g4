@@ -9,9 +9,6 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 
-/**
- * Transforme les roles du realm Keycloak (claim "realm_access.roles") en roles Spring Security (ROLE_...).
- */
 public class KeycloakRealmRolesConverter implements Converter<Jwt, Collection<GrantedAuthority>> {
     private final JwtGrantedAuthoritiesConverter scopesConverter = new JwtGrantedAuthoritiesConverter();
 

@@ -8,7 +8,6 @@ import tn.esprit.campusfix.roomresource.entity.Reservation;
 
 import java.util.Set;
 
-/** Controle de propriete : seul le createur ou un gestionnaire modifie ou annule une reservation. */
 final class ReservationAccess {
 
     private static final Set<String> MANAGERS =
@@ -17,7 +16,6 @@ final class ReservationAccess {
     private ReservationAccess() {
     }
 
-    /** Sujet du jeton courant, ou null sans jeton (securite desactivee en developpement). */
     static String currentSubject() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         return authentication instanceof JwtAuthenticationToken jwt ? jwt.getToken().getSubject() : null;

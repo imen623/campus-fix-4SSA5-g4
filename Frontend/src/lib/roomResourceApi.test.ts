@@ -100,10 +100,14 @@ describe('service Room & Resource', () => {
     [{ ressourceIds: [] }, 'au moins une ressource'],
     [{ motif: '  ' }, 'motif'],
     [{ dateFin: '2027-05-10T09:00' }, 'strictement antérieure'],
-    [{ userId: '' }, 'Utilisateur'],
+    [{ userId: 'abc' }, 'Utilisateur'],
     [{ eventId: 'abc' }, 'Événement'],
   ])('refuse un formulaire réservation invalide : %o', (change, message) => {
     expect(() => toReservationRequest({ ...reservationForm, ...change })).toThrow(message);
+  });
+
+  it('n’exige pas d’identifiant utilisateur', () => {
+    expect(toReservationRequest({ ...reservationForm, userId: '' }).userId).toBeUndefined();
   });
 
   it('affiche les messages de conflit et validationErrors renvoyés par GlobalExceptionHandler', () => {

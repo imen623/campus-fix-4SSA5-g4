@@ -9,6 +9,7 @@ import tn.esprit.campusfix.roomresource.entity.Ressource;
 import tn.esprit.campusfix.roomresource.enums.RessourceStatus;
 import tn.esprit.campusfix.roomresource.enums.RessourceType;
 import tn.esprit.campusfix.roomresource.exception.BusinessConflictException;
+import tn.esprit.campusfix.roomresource.mapper.RessourceMapper;
 import tn.esprit.campusfix.roomresource.exception.InvalidPeriodException;
 import tn.esprit.campusfix.roomresource.exception.ResourceNotFoundException;
 import tn.esprit.campusfix.roomresource.repository.ReservationRepository;
@@ -39,32 +40,22 @@ public class RessourceServiceImpl implements RessourceService {
                 .build();
 
         Ressource saved = ressourceRepository.save(ressource);
-        return mapToResponse(saved);
+        return RessourceMapper.toResponse(saved);
     }
 
     @Override
     public RessourceResponseDTO updateRessource(Long id, RessourceRequestDTO dto) {
         Ressource ressource = findEntityById(id);
 
-        ressource.setNom(dto.getNom());
-        ressource.setType(dto.getType());
-        ressource.setCategorie(dto.getCategorie());
-        ressource.setDescription(dto.getDescription());
-        ressource.setLocalisation(dto.getLocalisation());
-        ressource.setCapacite(dto.getCapacite());
-        ressource.setCodeInventaire(dto.getCodeInventaire());
-        if (dto.getStatut() != null) {
-            ressource.setStatut(dto.getStatut());
-        }
+        RessourceMapper.updateEntity(ressource, dto);
 
         Ressource updated = ressourceRepository.save(ressource);
-        return mapToResponse(updated);
+        return RessourceMapper.toResponse(updated);
     }
 
     @Override
     public void deleteRessource(Long id) {
         Ressource ressource = findEntityById(id);
-        // Supprimer une ressource referencee violerait la cle etrangere de reservation_ressource
         if (reservationRepository.existsByRessourcesId(id)) {
             throw new BusinessConflictException("Impossible de supprimer : la ressource '" + ressource.getNom()
                     + "' est liee a des reservations. Passez-la plutot a INACTIVE.");
@@ -75,7 +66,7 @@ public class RessourceServiceImpl implements RessourceService {
     @Override
     @Transactional(readOnly = true)
     public RessourceResponseDTO getRessourceById(Long id) {
-        return mapToResponse(findEntityById(id));
+        return RessourceMapper.toResponse(findEntityById(id));
     }
 
     @Override
@@ -83,7 +74,7 @@ public class RessourceServiceImpl implements RessourceService {
     public List<RessourceResponseDTO> getAllRessources() {
         return ressourceRepository.findAll()
                 .stream()
-                .map(this::mapToResponse)
+                .map(RessourceMapper::toResponse)
                 .toList();
     }
 
@@ -92,7 +83,7 @@ public class RessourceServiceImpl implements RessourceService {
     public List<RessourceResponseDTO> getRessourcesByStatut(RessourceStatus statut) {
         return ressourceRepository.findByStatut(statut)
                 .stream()
-                .map(this::mapToResponse)
+                .map(RessourceMapper::toResponse)
                 .toList();
     }
 
@@ -101,7 +92,7 @@ public class RessourceServiceImpl implements RessourceService {
     public List<RessourceResponseDTO> getRessourcesByType(RessourceType type) {
         return ressourceRepository.findByType(type)
                 .stream()
-                .map(this::mapToResponse)
+                .map(RessourceMapper::toResponse)
                 .toList();
     }
 
@@ -110,7 +101,7 @@ public class RessourceServiceImpl implements RessourceService {
     public List<RessourceResponseDTO> filterRessources(RessourceType type, String categorie, String localisation) {
         return ressourceRepository.findByTypeAndCategorieAndLocalisation(type, categorie, localisation)
                 .stream()
-                .map(this::mapToResponse)
+                .map(RessourceMapper::toResponse)
                 .toList();
     }
 
@@ -118,7 +109,7 @@ public class RessourceServiceImpl implements RessourceService {
     public RessourceResponseDTO updateStatut(Long id, RessourceStatus newStatut) {
         Ressource ressource = findEntityById(id);
         ressource.setStatut(newStatut);
-        return mapToResponse(ressourceRepository.save(ressource));
+        return RessourceMapper.toResponse(ressourceRepository.save(ressource));
     }
 
     @Override
@@ -129,26 +120,12 @@ public class RessourceServiceImpl implements RessourceService {
         }
         return ressourceRepository.findAvailableRessources(debut, fin)
                 .stream()
-                .map(this::mapToResponse)
+                .map(RessourceMapper::toResponse)
                 .toList();
     }
 
     private Ressource findEntityById(Long id) {
         return ressourceRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Ressource introuvable avec l'identifiant : " + id));
-    }
-
-    public RessourceResponseDTO mapToResponse(Ressource entity) {
-        return RessourceResponseDTO.builder()
-                .id(entity.getId())
-                .nom(entity.getNom())
-                .type(entity.getType())
-                .categorie(entity.getCategorie())
-                .description(entity.getDescription())
-                .localisation(entity.getLocalisation())
-                .capacite(entity.getCapacite())
-                .codeInventaire(entity.getCodeInventaire())
-                .statut(entity.getStatut())
-                .build();
     }
 }

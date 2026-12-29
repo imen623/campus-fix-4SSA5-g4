@@ -34,7 +34,7 @@ export interface ReservationRequest {
   dateDebut: string;
   dateFin: string;
   motif: string;
-  userId: number;
+  userId?: number;
   eventId: number | null;
   ressourceIds: number[];
 }
@@ -47,6 +47,7 @@ export interface ReservationResponse {
   statut: ReservationStatus;
   dateCreation: string;
   userId: number;
+  mine?: boolean;
   eventId: number | null;
   ressources: RessourceResponse[];
 }
@@ -132,7 +133,7 @@ export function toReservationRequest(form: ReservationForm): ReservationRequest 
     dateDebut,
     dateFin,
     motif,
-    userId: parsePositiveInteger(form.userId, 'Utilisateur'),
+    userId: form.userId ? parsePositiveInteger(form.userId, 'Utilisateur') : undefined,
     eventId: form.eventId.trim() ? parsePositiveInteger(form.eventId, 'Événement') : null,
     ressourceIds: Array.from(new Set(form.ressourceIds)),
   };
@@ -167,7 +168,6 @@ function buildQuery(params: Record<string, string | number | undefined | null>):
 }
 
 export const roomResourceApi = {
-  // Ressources
   listRessources: (
     filters?: { type?: RessourceType; categorie?: string; localisation?: string; statut?: RessourceStatus },
     signal?: AbortSignal,
@@ -200,7 +200,6 @@ export const roomResourceApi = {
     );
   },
 
-  // Réservations
   listReservations: (
     filters?: { userId?: number; eventId?: number; statut?: ReservationStatus },
     signal?: AbortSignal,
@@ -209,6 +208,8 @@ export const roomResourceApi = {
   getReservation: (id: number, signal?: AbortSignal) =>
     apiRequest<ReservationResponse>(reservationPath(id), { signal }),
 
+  listMyReservations: (signal?: AbortSignal) =>
+    apiRequest<ReservationResponse[]>(`${reservationsBase}/mine`, { signal }),
   listReservationsByUser: (userId: number, signal?: AbortSignal) =>
     apiRequest<ReservationResponse[]>(`${reservationsBase}/user/${parsePositiveInteger(userId, 'Utilisateur')}`, { signal }),
 

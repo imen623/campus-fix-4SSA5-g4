@@ -48,7 +48,6 @@ public class Reservation implements Serializable {
     @Column(name = "event_id")
     private Long eventId;
 
-    /** Sujet Keycloak (claim "sub") du createur ; sert au controle de propriete. */
     @Column(name = "created_by", updatable = false)
     private String createdBy;
 
@@ -61,9 +60,6 @@ public class Reservation implements Serializable {
     @Builder.Default
     private Set<Ressource> ressources = new HashSet<>();
 
-    /**
-     * Methode d'assistance pour synchroniser la relation bidirectionnelle en memoire.
-     */
     public void addRessource(Ressource ressource) {
         if (ressource != null) {
             this.ressources.add(ressource);
@@ -71,9 +67,6 @@ public class Reservation implements Serializable {
         }
     }
 
-    /**
-     * Methode d'assistance pour retirer proprement une ressource de la relation.
-     */
     public void removeRessource(Ressource ressource) {
         if (ressource != null) {
             this.ressources.remove(ressource);
