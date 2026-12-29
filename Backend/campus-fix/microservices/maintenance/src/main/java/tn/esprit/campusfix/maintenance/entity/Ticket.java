@@ -56,7 +56,7 @@ public class Ticket {
 
     @Schema(description = "ID du technicien assigné au ticket", example = "5")
     private Long idTechnicienAssigne;
-
+    @Column(name = "id_ressource_concernee", nullable = true)
     @Schema(description = "ID de la ressource concernée (salle, équipement...)", example = "54")
     private Long idRessourceConcernee;
 

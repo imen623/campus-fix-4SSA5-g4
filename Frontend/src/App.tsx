@@ -2,8 +2,12 @@ import { RefreshCw } from 'lucide-react';
 import { CampusProvider, useCampus } from './context/CampusContext';
 import { WorkspaceShell } from './components/layout/WorkspaceShell';
 import { DashboardView } from './components/modules/DashboardView';
+import { EventsModule } from './components/modules/EventsModule';
 import { GreenCampusModule } from './components/modules/GreenCampusModule';
 import { InterventionsModule } from './components/modules/InterventionsModule';
+import { LostFoundModule } from './components/modules/LostFoundModule';
+import { ResourcesModule } from './components/modules/ResourcesModule';
+import { TrainingsModule } from './components/modules/TrainingsModule';
 import { UsersModule } from './components/modules/UsersModule';
 import { MaintenanceModule } from './components/modules/MaintenanceModule';
 import { LoginPage, RegisterPage } from './components/public/AuthPages';
@@ -16,6 +20,7 @@ const PENDING_MODULES: Partial<Record<ModuleKey, string>> = {
     events: 'Événements et clubs',
     trainings: 'Formations',
     lostfound: 'Objets perdus et trouvés',
+    maintenance: 'Maintenance',
 };
 
 function CampusRouter() {
@@ -37,6 +42,14 @@ function CampusRouter() {
                 return <MaintenanceModule />;
             case 'interventions':
                 return hasRole('TECHNICIEN', 'RESPONSABLE_MAINTENANCE', 'ADMIN') ? <InterventionsModule /> : <DashboardView />;
+            case 'resources':
+                return <ResourcesModule />;
+            case 'events':
+                return <EventsModule />;
+            case 'lostfound':
+                return <LostFoundModule />;
+            case 'trainings':
+                return <TrainingsModule />;
             case 'green-campus':
                 return hasRole('ADMIN', 'RESPONSABLE_MAINTENANCE') ? <GreenCampusModule /> : <DashboardView />;
             default:

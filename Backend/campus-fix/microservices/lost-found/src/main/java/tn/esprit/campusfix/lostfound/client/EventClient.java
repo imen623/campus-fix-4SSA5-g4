@@ -5,7 +5,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import tn.esprit.campusfix.lostfound.client.dto.EventDTO;
 
-@FeignClient(name = "event-service", url = "${integration.event-service.url:http://localhost:8084}", fallback = EventClientFallback.class)
+// Resolu par Eureka ; integration.event-service.url ne sert qu'a forcer une adresse directe.
+@FeignClient(name = "event", url = "${integration.event-service.url:}", configuration = CampusFeignConfiguration.class)
 public interface EventClient {
 
     @GetMapping("/api/events/{id}")

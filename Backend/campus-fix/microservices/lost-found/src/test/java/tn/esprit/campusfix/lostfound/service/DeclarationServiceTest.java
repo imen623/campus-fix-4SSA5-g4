@@ -20,6 +20,7 @@ import tn.esprit.campusfix.lostfound.dto.response.DeclarationResponseDTO;
 import tn.esprit.campusfix.lostfound.dto.response.DeclarationStatsDTO;
 import tn.esprit.campusfix.lostfound.entity.*;
 import tn.esprit.campusfix.lostfound.exception.ResourceNotFoundException;
+import tn.esprit.campusfix.lostfound.messaging.LostFoundEventProducer;
 import tn.esprit.campusfix.lostfound.repository.DeclarationRepository;
 import tn.esprit.campusfix.lostfound.repository.ReclamationRepository;
 import tn.esprit.campusfix.lostfound.service.impl.DeclarationServiceImpl;
@@ -42,6 +43,9 @@ class DeclarationServiceTest {
 
     @Mock
     private IntegrationClientService integrationClientService;
+
+    @Mock
+    private LostFoundEventProducer eventProducer;
 
     @InjectMocks
     private DeclarationServiceImpl declarationService;

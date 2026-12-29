@@ -1,6 +1,6 @@
 # Microservice `training-workshop` (CampusFix)
 
-Microservice Spring Boot de gestion des **formations**, **sessions**, **inscriptions** (avec liste d'attente et promotion automatique) et **présences**, intégré à **Eureka**, **Spring Boot Actuator**, **OpenAPI / Swagger**, **OpenFeign** (avec fallbacks et mode mock) et exposé via l'**API Gateway**.
+Microservice Spring Boot de gestion des **formations**, **sessions**, **inscriptions** (avec liste d'attente et promotion automatique) et **présences**, intégré à **Eureka**, **Spring Boot Actuator**, **OpenAPI / Swagger**, **OpenFeign** (avec fallbacks et mode mock), **RabbitMQ** (non bloquant), **Keycloak JWT** (activable par configuration), **Docker** et exposé via l'**API Gateway**.
 
 ## Ordre de démarrage
 
@@ -64,3 +64,37 @@ Microservice Spring Boot de gestion des **formations**, **sessions**, **inscript
 6. **Swagger unifié de la Gateway (`http://localhost:8089/swagger-ui.html`)** avec l'API **Training-Workshop** sélectionnée et un endpoint exécuté.
 7. **Résultats Postman** via la Gateway (`http://localhost:8089/training/api/...`) avec les tests verts.
 8. **Logs DEBUG de la Gateway** montrant l'alternance (Round Robin) entre les instances `8083` et `8093` lors d'appels répétés à `GET /training/api/formations`.
+
+## Fonctionnalités complémentaires intégrées
+
+### CRUD complet des présences
+- `POST /api/presences` : enregistrer une présence
+- `GET /api/presences/{id}` : consulter une présence par identifiant
+- `PUT /api/presences/{id}` : modifier une présence
+- `DELETE /api/presences/{id}` : supprimer une présence
+- `GET /api/sessions/{id}/presences` et `GET /api/inscriptions/{id}/presences`
+
+### Communication asynchrone (RabbitMQ)
+- Exchange topic : `campusfix.events`
+- Routing keys publiées lors des opérations d'inscription : `training.inscription.created`, `training.inscription.promoted`, `training.inscription.cancelled`
+- Désactivable via `training.rabbitmq.enabled=false` (`RABBITMQ_ENABLED=false`) ; en cas d'indisponibilité du broker, la publication est journalisée en avertissement sans bloquer l'API.
+
+### Sécurité Keycloak (JWT Resource Server)
+- Désactivée par défaut (`training.security.enabled=false` / `KEYCLOAK_ENABLED=false`) pour faciliter les tests locaux et via la Gateway.
+- Pour l'activer avec Keycloak :
+  ```bash
+  KEYCLOAK_ENABLED=true SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=http://localhost:8080/realms/campus-fix ./mvnw spring-boot:run
+  ```
+- Extrait automatiquement les rôles `realm_access.roles` du JWT Keycloak en autorités `ROLE_*`.
+
+### Docker
+Un `Dockerfile` multi-stage (Temurin 17, utilisateur non-root `spring`, port `8083`) est fourni à la racine du microservice :
+```bash
+docker build -t campusfix/training-workshop:1.0.0 .
+docker run -p 8083:8083 -e DB_HOST=host.docker.internal -e EUREKA_SERVER=http://host.docker.internal:8761/eureka campusfix/training-workshop:1.0.0
+```
+
+### Tests automatisés
+```bash
+mvn test
+```

@@ -15,6 +15,7 @@ import tn.esprit.campusfix.event.mapper.EvenementMapper;
 import tn.esprit.campusfix.event.repository.EvenementRepository;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -60,7 +61,8 @@ public class EvenementService {
 
     /**
      * Modifie un événement existant.
-     * Règle métier : impossible de modifier un événement TERMINE ou ANNULE.
+     * Règles métier : impossible de modifier un événement TERMINE ou ANNULE ;
+     * si la salle ou les dates changent, la réservation de salle est remplacée.
      *
      * @param id Identifiant de l'événement à modifier
      * @param request Nouvelles données de l'événement
@@ -76,13 +78,32 @@ public class EvenementService {
             throw new ConflictException("Impossible de modifier un événement avec le statut " + evenement.getStatut());
         }
 
+        // Copie de l'état actuel, car le mapper modifie directement l'entité
+        Evenement ancien = new Evenement(evenement.getId(), evenement.getTitre(), evenement.getDescription(),
+                evenement.getDateDebut(), evenement.getDateFin(), evenement.getSalleId(),
+                evenement.getOrganisateurId(), evenement.getCapaciteMax(), evenement.getStatut());
+
         evenementMapper.updateEntityFromRequest(evenement, request);
         Evenement updated = evenementRepository.save(evenement);
+
+        // En cas de refus (409, 400) ou d'indisponibilité (503), l'exception annule la modification.
+        if (reservationAChanger(ancien, updated)) {
+            roomResourceServiceValidator.remplacerReservation(ancien, updated);
+        }
         return evenementMapper.toResponse(updated);
     }
 
+    private static boolean reservationAChanger(Evenement ancien, Evenement nouveau) {
+        if (ancien.getSalleId() == null && nouveau.getSalleId() == null) {
+            return false;
+        }
+        return !Objects.equals(ancien.getSalleId(), nouveau.getSalleId())
+                || !Objects.equals(ancien.getDateDebut(), nouveau.getDateDebut())
+                || !Objects.equals(ancien.getDateFin(), nouveau.getDateFin());
+    }
+
     /**
-     * Supprime un événement par son identifiant.
+     * Supprime un événement par son identifiant et libère sa salle.
      *
      * @param id Identifiant de l'événement à supprimer
      */
@@ -91,6 +112,11 @@ public class EvenementService {
         Evenement evenement = evenementRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Événement introuvable avec l'identifiant " + id));
         evenementRepository.delete(evenement);
+
+        // Libérer la salle : si Room & Resource est indisponible (503), la suppression est annulée.
+        if (evenement.getSalleId() != null) {
+            roomResourceServiceValidator.annulerReservations(id);
+        }
     }
 
     /**
@@ -157,8 +183,10 @@ public class EvenementService {
         evenement.setStatut(StatutEvenement.ANNULE);
         Evenement saved = evenementRepository.save(evenement);
 
-        // Libérer la salle réservée auprès du Room & Resource Service
-        roomResourceServiceValidator.annulerReservations(id);
+        // Libérer la salle : si Room & Resource est indisponible (503), l'annulation est refusée.
+        if (evenement.getSalleId() != null) {
+            roomResourceServiceValidator.annulerReservations(id);
+        }
         return evenementMapper.toResponse(saved);
     }
 }

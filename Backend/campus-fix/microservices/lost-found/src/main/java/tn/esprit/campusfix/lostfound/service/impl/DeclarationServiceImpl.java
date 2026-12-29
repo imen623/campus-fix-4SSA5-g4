@@ -15,13 +15,16 @@ import tn.esprit.campusfix.lostfound.dto.request.DeclarationStatutUpdateDTO;
 import tn.esprit.campusfix.lostfound.dto.response.DeclarationResponseDTO;
 import tn.esprit.campusfix.lostfound.dto.response.DeclarationStatsDTO;
 import tn.esprit.campusfix.lostfound.entity.*;
+import tn.esprit.campusfix.lostfound.exception.BusinessRuleException;
 import tn.esprit.campusfix.lostfound.exception.ResourceNotFoundException;
+import tn.esprit.campusfix.lostfound.messaging.LostFoundEventProducer;
 import tn.esprit.campusfix.lostfound.repository.DeclarationRepository;
 import tn.esprit.campusfix.lostfound.repository.ReclamationRepository;
 import tn.esprit.campusfix.lostfound.service.DeclarationService;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
@@ -31,17 +34,22 @@ public class DeclarationServiceImpl implements DeclarationService {
     private final DeclarationRepository declarationRepository;
     private final ReclamationRepository reclamationRepository;
     private final IntegrationClientService integrationClientService;
+    private final LostFoundEventProducer eventProducer;
 
     public DeclarationServiceImpl(DeclarationRepository declarationRepository,
                                   ReclamationRepository reclamationRepository,
-                                  IntegrationClientService integrationClientService) {
+                                  IntegrationClientService integrationClientService,
+                                  LostFoundEventProducer eventProducer) {
         this.declarationRepository = declarationRepository;
         this.reclamationRepository = reclamationRepository;
         this.integrationClientService = integrationClientService;
+        this.eventProducer = eventProducer;
     }
 
     @Override
     public DeclarationResponseDTO createDeclaration(DeclarationRequestDTO request) {
+        integrationClientService.verifierSalle(request.getSalleId());
+        integrationClientService.verifierEvenement(request.getEventId());
         Declaration declaration = Declaration.builder()
                 .titre(request.getTitre())
                 .description(request.getDescription())
@@ -56,6 +64,9 @@ public class DeclarationServiceImpl implements DeclarationService {
                 .imageUrl(request.getImageUrl())
                 .build();
         declaration = declarationRepository.save(declaration);
+        if (declaration.getTypeDeclaration() == TypeDeclaration.TROUVE) {
+            eventProducer.publishObjetRetrouve(declaration);
+        }
         return toResponseDTO(declaration);
     }
 
@@ -90,6 +101,20 @@ public class DeclarationServiceImpl implements DeclarationService {
     public DeclarationResponseDTO updateDeclaration(Long id, DeclarationRequestDTO request) {
         Declaration declaration = declarationRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Déclaration non trouvée avec l'ID: " + id));
+        if (declaration.getStatut() == StatutDeclaration.RESOLU || declaration.getStatut() == StatutDeclaration.ARCHIVE) {
+            throw new BusinessRuleException("Une déclaration au statut " + declaration.getStatut() + " ne peut plus être modifiée.");
+        }
+        if (declaration.getTypeDeclaration() != request.getTypeDeclaration()
+                && !reclamationRepository.findByDeclarationId(id).isEmpty()) {
+            throw new BusinessRuleException("Le type d'une déclaration possédant des réclamations ne peut plus être modifié.");
+        }
+        // Une reference inchangee n'est pas reverifiee : elle a pu disparaitre depuis.
+        if (!Objects.equals(declaration.getSalleId(), request.getSalleId())) {
+            integrationClientService.verifierSalle(request.getSalleId());
+        }
+        if (!Objects.equals(declaration.getEventId(), request.getEventId())) {
+            integrationClientService.verifierEvenement(request.getEventId());
+        }
         declaration.setTitre(request.getTitre());
         declaration.setDescription(request.getDescription());
         declaration.setCategorie(request.getCategorie());
@@ -113,7 +138,20 @@ public class DeclarationServiceImpl implements DeclarationService {
     public DeclarationResponseDTO updateStatut(Long id, DeclarationStatutUpdateDTO request) {
         Declaration declaration = declarationRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Déclaration non trouvée avec l'ID: " + id));
+        if (!declaration.getStatut().peutPasserA(request.getStatut())) {
+            throw new BusinessRuleException("Transition de statut interdite: " + declaration.getStatut()
+                    + " → " + request.getStatut() + ".");
+        }
+        // Une declaration definitivement sortie du circuit ne garde pas de reclamation en suspens.
+        if (request.getStatut() == StatutDeclaration.RESOLU || request.getStatut() == StatutDeclaration.ARCHIVE) {
+            reclamationRepository.findByDeclarationIdAndStatut(id, StatutReclamation.EN_ATTENTE)
+                    .forEach(reclamation -> reclamation.setStatut(StatutReclamation.REJETEE));
+        }
+        boolean restitue = request.getStatut() == StatutDeclaration.RESOLU && declaration.getStatut() != StatutDeclaration.RESOLU;
         declaration.setStatut(request.getStatut());
+        if (restitue) {
+            eventProducer.publishObjetRestitue(declaration, null);
+        }
         return toResponseDTO(declarationRepository.save(declaration));
     }
 

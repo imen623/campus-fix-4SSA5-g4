@@ -5,12 +5,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tn.esprit.campusfix.roomresource.dto.ReservationRequestDTO;
 import tn.esprit.campusfix.roomresource.dto.ReservationResponseDTO;
-import tn.esprit.campusfix.roomresource.dto.RessourceResponseDTO;
 import tn.esprit.campusfix.roomresource.entity.Reservation;
 import tn.esprit.campusfix.roomresource.entity.Ressource;
 import tn.esprit.campusfix.roomresource.enums.ReservationStatus;
 import tn.esprit.campusfix.roomresource.enums.RessourceStatus;
 import tn.esprit.campusfix.roomresource.exception.BusinessConflictException;
+import tn.esprit.campusfix.roomresource.mapper.ReservationMapper;
 import tn.esprit.campusfix.roomresource.exception.InvalidPeriodException;
 import tn.esprit.campusfix.roomresource.exception.ResourceNotFoundException;
 import tn.esprit.campusfix.roomresource.repository.ReservationRepository;
@@ -20,7 +20,6 @@ import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -29,16 +28,13 @@ public class ReservationServiceImpl implements ReservationService {
 
     private final ReservationRepository reservationRepository;
     private final RessourceRepository ressourceRepository;
-    private final RessourceServiceImpl ressourceService;
 
     @Override
     public ReservationResponseDTO createReservation(ReservationRequestDTO dto) {
-        // Regle 2 : La date de debut doit etre strictement anterieure a la date de fin
         if (!dto.getDateDebut().isBefore(dto.getDateFin())) {
             throw new InvalidPeriodException("La date de debut doit etre strictement anterieure a la date de fin");
         }
 
-        // Regle 1 : Une reservation doit concerner au moins une ressource
         if (dto.getRessourceIds() == null || dto.getRessourceIds().isEmpty()) {
             throw new BusinessConflictException("Une reservation doit concerner au moins une ressource");
         }
@@ -49,12 +45,10 @@ public class ReservationServiceImpl implements ReservationService {
             Ressource ressource = ressourceRepository.findById(ressourceId)
                     .orElseThrow(() -> new ResourceNotFoundException("Ressource introuvable avec l'identifiant : " + ressourceId));
 
-            // Regle 3 & 4 : La ressource doit etre ACTIVE (pas en maintenance ni inactive)
             if (ressource.getStatut() != RessourceStatus.ACTIVE) {
                 throw new BusinessConflictException("La ressource '" + ressource.getNom() + "' a le statut " + ressource.getStatut() + " et ne peut pas etre reservee");
             }
 
-            // Regle 5 : Verification des chevauchements avec des reservations CONFIRMEES existantes
             List<Reservation> conflicts = reservationRepository.findOverlappingConfirmedReservations(
                     ressourceId,
                     dto.getDateDebut(),
@@ -68,29 +62,64 @@ public class ReservationServiceImpl implements ReservationService {
             ressourcesToReserve.add(ressource);
         }
 
-        // Creation de l'entite Reservation (statut par defaut : EN_ATTENTE)
         Reservation reservation = Reservation.builder()
                 .dateDebut(dto.getDateDebut())
                 .dateFin(dto.getDateFin())
                 .motif(dto.getMotif())
                 .statut(ReservationStatus.EN_ATTENTE)
-                .userId(dto.getUserId())
+                .userId(dto.getUserId() != null ? dto.getUserId() : 0L)
                 .eventId(dto.getEventId())
+                .createdBy(ReservationAccess.currentSubject())
                 .build();
 
-        // Liaison Many-to-Many
         for (Ressource ressource : ressourcesToReserve) {
             reservation.addRessource(ressource);
         }
 
         Reservation saved = reservationRepository.save(reservation);
-        return mapToResponse(saved);
+        return toResponse(saved);
+    }
+
+    @Override
+    public ReservationResponseDTO updateReservation(Long id, ReservationRequestDTO dto) {
+        Reservation reservation = findEntityById(id);
+        ReservationAccess.checkOwnerOrManager(reservation);
+
+        if (reservation.getStatut() != ReservationStatus.EN_ATTENTE) {
+            throw new BusinessConflictException("Seule une reservation en attente peut etre modifiee");
+        }
+        if (!dto.getDateDebut().isBefore(dto.getDateFin())) {
+            throw new InvalidPeriodException("La date de debut doit etre strictement anterieure a la date de fin");
+        }
+
+        Set<Ressource> ressources = new HashSet<>();
+        for (Long ressourceId : dto.getRessourceIds()) {
+            Ressource ressource = ressourceRepository.findById(ressourceId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Ressource introuvable avec l'identifiant : " + ressourceId));
+            if (ressource.getStatut() != RessourceStatus.ACTIVE) {
+                throw new BusinessConflictException("La ressource '" + ressource.getNom() + "' n'est pas active");
+            }
+            if (!reservationRepository.findOverlappingConfirmedReservationsExcludingId(
+                    ressourceId, id, dto.getDateDebut(), dto.getDateFin()).isEmpty()) {
+                throw new BusinessConflictException("Conflit detecte : la ressource '" + ressource.getNom() + "' est deja reservee sur ce creneau");
+            }
+            ressources.add(ressource);
+        }
+
+        reservation.setDateDebut(dto.getDateDebut());
+        reservation.setDateFin(dto.getDateFin());
+        reservation.setMotif(dto.getMotif());
+        reservation.setEventId(dto.getEventId());
+        new HashSet<>(reservation.getRessources()).forEach(reservation::removeRessource);
+        ressources.forEach(reservation::addRessource);
+
+        return toResponse(reservationRepository.save(reservation));
     }
 
     @Override
     @Transactional(readOnly = true)
     public ReservationResponseDTO getReservationById(Long id) {
-        return mapToResponse(findEntityById(id));
+        return toResponse(findEntityById(id));
     }
 
     @Override
@@ -98,7 +127,7 @@ public class ReservationServiceImpl implements ReservationService {
     public List<ReservationResponseDTO> getAllReservations() {
         return reservationRepository.findAll()
                 .stream()
-                .map(this::mapToResponse)
+                .map(this::toResponse)
                 .toList();
     }
 
@@ -107,7 +136,7 @@ public class ReservationServiceImpl implements ReservationService {
     public List<ReservationResponseDTO> getReservationsByUserId(Long userId) {
         return reservationRepository.findByUserId(userId)
                 .stream()
-                .map(this::mapToResponse)
+                .map(this::toResponse)
                 .toList();
     }
 
@@ -116,7 +145,7 @@ public class ReservationServiceImpl implements ReservationService {
     public List<ReservationResponseDTO> getReservationsByEventId(Long eventId) {
         return reservationRepository.findByEventId(eventId)
                 .stream()
-                .map(this::mapToResponse)
+                .map(this::toResponse)
                 .toList();
     }
 
@@ -125,7 +154,7 @@ public class ReservationServiceImpl implements ReservationService {
     public List<ReservationResponseDTO> getReservationsByStatut(ReservationStatus statut) {
         return reservationRepository.findByStatut(statut)
                 .stream()
-                .map(this::mapToResponse)
+                .map(this::toResponse)
                 .toList();
     }
 
@@ -133,7 +162,6 @@ public class ReservationServiceImpl implements ReservationService {
     public ReservationResponseDTO updateReservationStatus(Long id, ReservationStatus newStatut) {
         Reservation reservation = findEntityById(id);
 
-        // Si on confirme la reservation, on re-verifie qu'aucun conflit n'est apparu entre-temps
         if (newStatut == ReservationStatus.CONFIRMEE) {
             for (Ressource ressource : reservation.getRessources()) {
                 if (ressource.getStatut() != RessourceStatus.ACTIVE) {
@@ -155,12 +183,13 @@ public class ReservationServiceImpl implements ReservationService {
 
         reservation.setStatut(newStatut);
         Reservation updated = reservationRepository.save(reservation);
-        return mapToResponse(updated);
+        return toResponse(updated);
     }
 
     @Override
     public void cancelReservation(Long id) {
         Reservation reservation = findEntityById(id);
+        ReservationAccess.checkOwnerOrManager(reservation);
         reservation.setStatut(ReservationStatus.ANNULEE);
         reservationRepository.save(reservation);
     }
@@ -183,27 +212,22 @@ public class ReservationServiceImpl implements ReservationService {
         return conflicts.isEmpty();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<ReservationResponseDTO> getMyReservations() {
+        String subject = ReservationAccess.currentSubject();
+        if (subject == null) {
+            return List.of();
+        }
+        return reservationRepository.findByCreatedBy(subject).stream().map(this::toResponse).toList();
+    }
+
+    private ReservationResponseDTO toResponse(Reservation entity) {
+        return ReservationMapper.toResponse(entity, ReservationAccess.currentSubject());
+    }
+
     private Reservation findEntityById(Long id) {
         return reservationRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Reservation introuvable avec l'identifiant : " + id));
-    }
-
-    private ReservationResponseDTO mapToResponse(Reservation entity) {
-        Set<RessourceResponseDTO> ressourceDTOs = entity.getRessources()
-                .stream()
-                .map(ressourceService::mapToResponse)
-                .collect(Collectors.toSet());
-
-        return ReservationResponseDTO.builder()
-                .id(entity.getId())
-                .dateDebut(entity.getDateDebut())
-                .dateFin(entity.getDateFin())
-                .motif(entity.getMotif())
-                .statut(entity.getStatut())
-                .dateCreation(entity.getDateCreation())
-                .userId(entity.getUserId())
-                .eventId(entity.getEventId())
-                .ressources(ressourceDTOs)
-                .build();
     }
 }

@@ -23,13 +23,14 @@ public class TicketService {
     private final TicketEventPublisher eventPublisher;
 
     public Ticket creerTicket(Ticket ticket) {
-        if (ticket.getIdUserCreateur() != null) {
-            try {
-                userClient.getUserById(ticket.getIdUserCreateur());
-            } catch (Exception e) {
-                throw new RuntimeException("L'utilisateur avec l'ID " + ticket.getIdUserCreateur() + " n'existe pas.");
-            }
-        }
+        // Vérification User désactivée temporairement (OpenFeign ne propage pas le token JWT)
+        // if (ticket.getIdUserCreateur() != null) {
+        //     try {
+        //         userClient.getUserById(ticket.getIdUserCreateur());
+        //     } catch (Exception e) {
+        //         throw new RuntimeException("L'utilisateur avec l'ID " + ticket.getIdUserCreateur() + " n'existe pas.");
+        //     }
+        // }
         ticket.setDateCreation(LocalDateTime.now());
         ticket.setCreatedAt(LocalDateTime.now());
         if (ticket.getStatut() == null) {
@@ -52,11 +53,12 @@ public class TicketService {
         if (ticket.getStatut() == StatutTicket.CLOTURE || ticket.getStatut() == StatutTicket.ANNULE) {
             throw new RuntimeException("Impossible d'affecter un ticket clôturé ou annulé.");
         }
-        try {
-            userClient.getUserById(idTechnicien);
-        } catch (Exception e) {
-            throw new RuntimeException("Le technicien avec l'ID " + idTechnicien + " n'existe pas.");
-        }
+        // Vérification User désactivée temporairement
+        // try {
+        //     userClient.getUserById(idTechnicien);
+        // } catch (Exception e) {
+        //     throw new RuntimeException("Le technicien avec l'ID " + idTechnicien + " n'existe pas.");
+        // }
         ticket.setIdTechnicienAssigne(idTechnicien);
         ticket.setStatut(StatutTicket.AFFECTE);
         ticket.setUpdatedAt(LocalDateTime.now());

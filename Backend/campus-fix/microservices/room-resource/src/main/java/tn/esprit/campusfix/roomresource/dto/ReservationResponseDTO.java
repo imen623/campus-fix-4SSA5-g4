@@ -20,6 +20,7 @@ public class ReservationResponseDTO {
     private ReservationStatus statut;
     private LocalDateTime dateCreation;
     private Long userId;
+    private boolean mine;
     private Long eventId;
     private Set<RessourceResponseDTO> ressources;
 }

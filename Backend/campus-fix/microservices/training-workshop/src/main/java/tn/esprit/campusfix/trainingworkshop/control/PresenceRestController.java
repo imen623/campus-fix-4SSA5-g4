@@ -7,13 +7,16 @@ import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import tn.esprit.campusfix.trainingworkshop.dto.PresenceRequest;
@@ -44,6 +47,14 @@ public class PresenceRestController {
         return ResponseEntity.created(location).body(created);
     }
 
+    @GetMapping("/presences/{id}")
+    @Operation(summary = "Consulter une presence par id")
+    @ApiResponse(responseCode = "200", description = "Presence trouvee")
+    @ApiResponse(responseCode = "404", description = "Presence introuvable")
+    public PresenceResponse getPresenceById(@PathVariable Long id) {
+        return presenceService.getPresenceById(id);
+    }
+
     @PutMapping("/presences/{id}")
     @Operation(summary = "Mettre a jour une presence")
     @ApiResponse(responseCode = "200", description = "Presence mise a jour")
@@ -54,6 +65,15 @@ public class PresenceRestController {
             @PathVariable Long id,
             @Valid @RequestBody PresenceUpdateRequest request) {
         return presenceService.updatePresence(id, request);
+    }
+
+    @DeleteMapping("/presences/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Supprimer une presence")
+    @ApiResponse(responseCode = "204", description = "Presence supprimee")
+    @ApiResponse(responseCode = "404", description = "Presence introuvable")
+    public void deletePresence(@PathVariable Long id) {
+        presenceService.deletePresence(id);
     }
 
     @GetMapping("/sessions/{id}/presences")
