@@ -1,6 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useCampus } from '../../context/CampusContext';
+import {
+  LOST_CATEGORIES,
+  createLostClaim,
+  createLostItem,
+  deleteLostItem as removeLostItem,
+  loadLostFound,
+  processLostClaim,
+  updateLostItem,
+  updateLostItemStatus,
+} from '../../lib/lostFoundApi';
 import { LostClaim, LostItem, LostItemStatus, LostType } from '../../types/campus';
 import {
   ConfirmModal,
@@ -27,10 +37,6 @@ export function LostFoundModule() {
     currentUser,
     resources,
     events,
-    lostItems,
-    setLostItems,
-    lostClaims,
-    setLostClaims,
     getUserName,
     getResourceName,
     getEventTitle,
@@ -41,6 +47,37 @@ export function LostFoundModule() {
 
   const role = currentUser.role;
   const isLostManager = role === 'GESTIONNAIRE_OBJETS_TROUVES' || role === 'ADMIN';
+
+  const [lostItems, setLostItems] = useState<LostItem[]>([]);
+  const [lostClaims, setLostClaims] = useState<LostClaim[]>([]);
+
+  const reload = useCallback(async () => {
+    try {
+      const data = await loadLostFound(currentUser.id, isLostManager);
+      setLostItems(data.items);
+      setLostClaims(data.claims);
+    } catch (error) {
+      showToast('error', error instanceof Error ? error.message : 'Le service ne répond pas.');
+    }
+  }, [currentUser.id, isLostManager, showToast]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  // Exécute l'appel, recharge les données et affiche le message d'erreur renvoyé par le service.
+  const run = async (action: () => Promise<unknown>, success: string) => {
+    try {
+      await action();
+      showToast('success', success);
+      return true;
+    } catch (error) {
+      showToast('error', error instanceof Error ? error.message : 'Le service ne répond pas.');
+      return false;
+    } finally {
+      await reload();
+    }
+  };
 
   const [activeTab, setActiveTab] = useState<string>('catalog');
   const [selectedItem, setSelectedItem] = useState<LostItem | null>(null);
@@ -66,7 +103,7 @@ export function LostFoundModule() {
   const [itemForm, setItemForm] = useState({
     titre: '',
     description: '',
-    categorie: 'Informatique',
+    categorie: LOST_CATEGORIES.AUTRE,
     typeDeclaration: 'Perdu' as LostType,
     lieu: '',
     date: '2026-12-05',
@@ -82,7 +119,7 @@ export function LostFoundModule() {
 
   const categories = Array.from(new Set(lostItems.map((i) => i.categorie)));
   const locations = Array.from(new Set(lostItems.map((i) => i.lieu)));
-  const statuses: LostItemStatus[] = ['En recherche', 'Disponible', 'Réclamé', 'Restitué'];
+  const statuses: LostItemStatus[] = ['En recherche', 'Disponible', 'Réclamé', 'Restitué', 'Fermé', 'Archivé'];
 
   const tabs = [
     { id: 'catalog', label: 'Objets perdus et trouvés', count: lostItems.length },
@@ -128,7 +165,7 @@ export function LostFoundModule() {
     setItemForm({
       titre: '',
       description: '',
-      categorie: 'Effets personnels',
+      categorie: LOST_CATEGORIES.AUTRE,
       typeDeclaration: isLostManager ? 'Trouvé' : 'Perdu',
       lieu: '',
       date: '2026-12-05',
@@ -157,68 +194,76 @@ export function LostFoundModule() {
     setItemFormOpen(true);
   };
 
-  const handleSaveItem = (e: React.FormEvent) => {
+  const handleSaveItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!itemForm.titre.trim() || !itemForm.lieu.trim()) {
       showToast('error', 'Veuillez indiquer le titre et le lieu.');
       return;
     }
-    const payload = {
-      ...itemForm,
-      resourceId: itemForm.resourceId || undefined,
-      eventId: itemForm.eventId || undefined,
-    };
-    if (editingItem) {
-      setLostItems((prev) =>
-        prev.map((x) => (x.id === editingItem.id ? { ...x, ...payload } : x))
-      );
-      showToast('success', 'Déclaration mise à jour.');
-    } else {
-      const created: LostItem = {
-        id: `obj-${Date.now()}`,
-        ...payload,
-        auteurId: currentUser.id,
-      };
-      setLostItems((prev) => [created, ...prev]);
-      showToast('success', 'Déclaration enregistrée.');
-    }
-    setItemFormOpen(false);
+    const saved = editingItem
+      ? await run(async () => {
+          const statusChanged = itemForm.statut !== editingItem.statut;
+          // Un objet restitué n'est plus modifiable : seul son statut peut encore évoluer.
+          if (editingItem.statut !== 'Restitué' || !statusChanged) await updateLostItem(editingItem.id, itemForm);
+          if (statusChanged) await updateLostItemStatus(editingItem.id, itemForm.statut);
+        }, 'Déclaration mise à jour.')
+      : await run(() => createLostItem(itemForm), 'Déclaration enregistrée.');
+    if (saved) setItemFormOpen(false);
   };
 
-  const handleSubmitClaim = (e: React.FormEvent) => {
+  const handleSubmitClaim = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!claimItem || !claimMessage.trim()) {
       showToast('error', 'Veuillez décrire un élément permettant d’identifier votre objet.');
       return;
     }
-    const newClaim: LostClaim = {
-      id: `clm-${Date.now()}`,
-      itemId: claimItem.id,
-      userId: currentUser.id,
-      message: claimMessage.trim(),
-      date: '2026-12-05',
-      statut: 'En attente',
-    };
-    setLostClaims((prev) => [newClaim, ...prev]);
-    setLostItems((prev) =>
-      prev.map((x) => (x.id === claimItem.id && x.statut === 'Disponible' ? { ...x, statut: 'Réclamé' } : x))
+    const sent = await run(
+      () => createLostClaim(claimItem.id, claimMessage.trim()),
+      'Votre réclamation a été transmise au service des objets trouvés.'
     );
-    setClaimItem(null);
-    setClaimMessage('');
-    showToast('success', 'Votre réclamation a été transmise au service des objets trouvés.');
+    if (sent) {
+      setClaimItem(null);
+      setClaimMessage('');
+      setSelectedItem(null);
+    }
   };
 
-  const handleProcessClaim = (claim: LostClaim, decision: 'Acceptée' | 'Rejetée') => {
-    setLostClaims((prev) =>
-      prev.map((c) => (c.id === claim.id ? { ...c, statut: decision } : c))
-    );
-    if (decision === 'Acceptée') {
-      setLostItems((prev) =>
-        prev.map((i) => (i.id === claim.itemId ? { ...i, statut: 'Restitué' } : i))
-      );
-    }
-    showToast('success', `Réclamation ${decision.toLowerCase()}.`);
-  };
+  const handleProcessClaim = (claim: LostClaim, decision: 'Acceptée' | 'Rejetée') =>
+    run(() => processLostClaim(claim.id, decision === 'Acceptée'), `Réclamation ${decision.toLowerCase()}.`);
+
+  // Partagé par le catalogue et la fiche, où se trouve le bouton « Réclamer cet objet ».
+  const claimModal = (
+    <Modal
+      open={!!claimItem}
+      onClose={() => setClaimItem(null)}
+      title="Réclamer cet objet"
+      subtitle={claimItem?.titre}
+    >
+      <form onSubmit={handleSubmitClaim} className="space-y-4">
+        <Field label="Message de vérification" required>
+          <textarea
+            rows={3}
+            value={claimMessage}
+            onChange={(e) => setClaimMessage(e.target.value)}
+            placeholder="Indiquez des détails précis (contenu, marque, signe distinctif) prouvant que cet objet vous appartient..."
+            className={inputCls}
+          />
+        </Field>
+        <div className="flex justify-end gap-3">
+          <button
+            type="button"
+            onClick={() => setClaimItem(null)}
+            className="px-4 py-2 text-sm text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+          >
+            Annuler
+          </button>
+          <button type="submit" className="px-4 py-2 text-sm text-white bg-blue-700 rounded-lg hover:bg-blue-800 cursor-pointer">
+            Envoyer la réclamation
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
 
   // Fiche déclaration
   if (selectedItem) {
@@ -289,7 +334,8 @@ export function LostFoundModule() {
               </dl>
             </div>
 
-            {selectedItem.statut !== 'Restitué' && (
+            {(selectedItem.statut === 'Disponible' || selectedItem.statut === 'Réclamé') &&
+              selectedItem.auteurId !== currentUser.id && (
               <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex justify-end">
                 <button
                   type="button"
@@ -302,6 +348,7 @@ export function LostFoundModule() {
             )}
           </div>
         </div>
+        {claimModal}
       </div>
     );
   }
@@ -617,12 +664,17 @@ export function LostFoundModule() {
               </select>
             </Field>
             <Field label="Catégorie" required>
-              <input
-                type="text"
+              <select
                 value={itemForm.categorie}
                 onChange={(e) => setItemForm({ ...itemForm, categorie: e.target.value })}
                 className={inputCls}
-              />
+              >
+                {Object.values(LOST_CATEGORIES).map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
             </Field>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -689,7 +741,7 @@ export function LostFoundModule() {
               ))}
             </select>
           </Field>
-          {isLostManager && (
+          {isLostManager && editingItem && (
             <Field label="Statut">
               <select
                 value={itemForm.statut}
@@ -729,45 +781,14 @@ export function LostFoundModule() {
         </form>
       </Modal>
 
-      {/* MODAL: RÉCLAMATION */}
-      <Modal
-        open={!!claimItem}
-        onClose={() => setClaimItem(null)}
-        title="Réclamer cet objet"
-        subtitle={claimItem?.titre}
-      >
-        <form onSubmit={handleSubmitClaim} className="space-y-4">
-          <Field label="Message de vérification" required>
-            <textarea
-              rows={3}
-              value={claimMessage}
-              onChange={(e) => setClaimMessage(e.target.value)}
-              placeholder="Indiquez des détails précis (contenu, marque, signe distinctif) prouvant que cet objet vous appartient..."
-              className={inputCls}
-            />
-          </Field>
-          <div className="flex justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => setClaimItem(null)}
-              className="px-4 py-2 text-sm text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-            >
-              Annuler
-            </button>
-            <button type="submit" className="px-4 py-2 text-sm text-white bg-blue-700 rounded-lg hover:bg-blue-800 cursor-pointer">
-              Envoyer la réclamation
-            </button>
-          </div>
-        </form>
-      </Modal>
+      {claimModal}
 
       <ConfirmModal
         open={!!deleteItem}
         onClose={() => setDeleteItem(null)}
         onConfirm={() => {
           if (deleteItem) {
-            setLostItems((prev) => prev.filter((i) => i.id !== deleteItem.id));
-            showToast('success', 'Déclaration supprimée.');
+            void run(() => removeLostItem(deleteItem.id), 'Déclaration supprimée.');
           }
         }}
         title="Supprimer la déclaration"
