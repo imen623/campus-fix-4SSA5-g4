@@ -90,7 +90,7 @@ class InterventionCircuitBreakerTests {
                 .expiresAt(now.plusSeconds(3600))
                 .audience(List.of("campusfix-api"))
                 .claim("scope", "openid profile")
-                .claim("realm_access", Map.of("roles", List.of("ETUDIANT")))
+                .claim("realm_access", Map.of("roles", List.of("ADMIN")))
                 .build();
         when(jwtDecoder.decode(anyString())).thenAnswer(invocation -> {
             if (!TEST_TOKEN.equals(invocation.getArgument(0, String.class))) {

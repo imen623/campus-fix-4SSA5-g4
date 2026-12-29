@@ -7,6 +7,7 @@ import tn.esprit.campusfix.intervention.mapper.RequestEntityMapper;
 import tn.esprit.campusfix.intervention.service.RapportInterventionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -35,13 +36,13 @@ public class RapportInterventionRestController {
     @Operation(description = "Ajouter un RapportIntervention")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public RapportIntervention add(@RequestBody RapportInterventionRequest valeur) {
+    public RapportIntervention add(@Valid @RequestBody RapportInterventionRequest valeur) {
         return service.addRapportIntervention(requestEntityMapper.toEntity(valeur));
     }
 
     @Operation(description = "Modifier un RapportIntervention")
     @PutMapping("/{id}")
-    public RapportIntervention modify(@PathVariable Long id, @RequestBody RapportInterventionRequest valeur) {
+    public RapportIntervention modify(@PathVariable Long id, @Valid @RequestBody RapportInterventionRequest valeur) {
         return service.modifyRapportIntervention(id, requestEntityMapper.toEntity(valeur));
     }
 

@@ -1,0 +1,49 @@
+{
+  "clientId": "campusfix-gateway",
+  "name": "Campus Fix - Gateway Swagger",
+  "description": "Accès authentifié au portail Swagger : Authorization Code et PKCE S256.",
+  "enabled": true,
+  "protocol": "openid-connect",
+  "publicClient": true,
+  "bearerOnly": false,
+  "standardFlowEnabled": true,
+  "implicitFlowEnabled": false,
+  "directAccessGrantsEnabled": false,
+  "serviceAccountsEnabled": false,
+  "consentRequired": false,
+  "fullScopeAllowed": true,
+  "rootUrl": "http://localhost:8089",
+  "baseUrl": "http://localhost:8089/swagger-ui.html",
+  "redirectUris": [
+    "http://localhost:8089/login/oauth2/code/keycloak",
+    "http://127.0.0.1:8089/login/oauth2/code/keycloak"
+  ],
+  "webOrigins": [
+    "http://localhost:8089",
+    "http://127.0.0.1:8089"
+  ],
+  "attributes": {
+    "pkce.code.challenge.method": "S256",
+    "post.logout.redirect.uris": "http://localhost:8089/swagger-ui.html"
+  },
+  "defaultClientScopes": [
+    "basic",
+    "roles",
+    "profile",
+    "email"
+  ],
+  "protocolMappers": [
+    {
+      "name": "campusfix-api-audience",
+      "protocol": "openid-connect",
+      "protocolMapper": "oidc-audience-mapper",
+      "consentRequired": false,
+      "config": {
+        "included.custom.audience": "campusfix-api",
+        "id.token.claim": "false",
+        "access.token.claim": "true",
+        "introspection.token.claim": "true"
+      }
+    }
+  ]
+}

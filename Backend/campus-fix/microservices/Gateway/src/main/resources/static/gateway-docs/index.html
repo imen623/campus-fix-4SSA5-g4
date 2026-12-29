@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Campus Fix — Gateway unifiée</title>
+  <link rel="stylesheet" href="/swagger-ui/swagger-ui.css">
+  <link rel="stylesheet" href="/gateway-docs/gateway-docs.css">
+</head>
+<body>
+  <header class="gateway-session">
+    <div><strong>Campus Fix · API Gateway</strong><span id="gateway-account">Connexion Keycloak…</span></div>
+    <div class="gateway-actions">
+      <label><input id="send-session-token" type="checkbox" checked> Envoyer le jeton de ma session</label>
+      <button id="gateway-logout" type="button">Déconnexion</button>
+    </div>
+  </header>
+  <p class="gateway-help">Les requêtes passent par la Gateway. Décochez l’envoi du jeton pour vérifier la réponse 401. Connectez-vous avec un rôle non autorisé pour vérifier la réponse 403.</p>
+  <p id="gateway-error" role="alert" hidden></p>
+  <div id="swagger-ui"></div>
+  <script src="/swagger-ui/swagger-ui-bundle.js"></script>
+  <script src="/swagger-ui/swagger-ui-standalone-preset.js"></script>
+  <script src="/gateway-docs/gateway-docs.js"></script>
+</body>
+</html>
