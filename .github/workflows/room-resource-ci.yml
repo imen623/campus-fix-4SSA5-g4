@@ -1,4 +1,3 @@
-# Integration continue du microservice Room & Resource : tests, puis construction de l'image Docker.
 name: Room & Resource CI
 
 on:

@@ -1,6 +1,3 @@
-# ==========================================
-# Etape 1 : Build de l'application (Maven)
-# ==========================================
 FROM eclipse-temurin:17-jdk-jammy AS build
 WORKDIR /app
 
@@ -13,9 +10,6 @@ RUN ./mvnw dependency:go-offline -B || true
 COPY src/ src/
 RUN ./mvnw clean package -DskipTests -B
 
-# ==========================================
-# Etape 2 : Image d'execution legere (JRE)
-# ==========================================
 FROM eclipse-temurin:17-jre-jammy
 WORKDIR /app
 

@@ -1,6 +1,3 @@
-# Room & Resource avec sa propre base MySQL.
-# Eureka, la Gateway et Keycloak tournent sur le PC (host.docker.internal).
-# Le mot de passe de la base n'est pas écrit ici : définir la variable ROOM_DB_PASSWORD avant "docker compose up".
 name: campusfix-room-resource
 
 services:
@@ -33,9 +30,7 @@ services:
       DB_USER: room
       DB_PASSWORD: ${ROOM_DB_PASSWORD}
       EUREKA_SERVER: http://host.docker.internal:8761/eureka/
-      # Adresse donnée à Eureka : la Gateway, lancée sur le PC, joint le service par le port publié.
       EUREKA_INSTANCE_IP_ADDRESS: 127.0.0.1
-      # Émetteur identique à celui des jetons ; clés de Keycloak lues depuis le conteneur.
       KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/campus-fix
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://host.docker.internal:8180/realms/campus-fix/protocol/openid-connect/certs
     depends_on:
