@@ -9,13 +9,16 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import tn.esprit.campusfix.roomresource.dto.ReservationRequestDTO;
 import tn.esprit.campusfix.roomresource.dto.ReservationResponseDTO;
 import tn.esprit.campusfix.roomresource.dto.UpdateStatusDTO;
 import tn.esprit.campusfix.roomresource.enums.ReservationStatus;
 import tn.esprit.campusfix.roomresource.service.ReservationService;
 
+import java.net.URI;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -38,7 +41,9 @@ public class ReservationController {
     @PostMapping
     public ResponseEntity<ReservationResponseDTO> createReservation(@Valid @RequestBody ReservationRequestDTO dto) {
         ReservationResponseDTO created = reservationService.createReservation(dto);
-        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+        URI location = ServletUriComponentsBuilder.fromCurrentRequest()
+                .path("/{id}").buildAndExpand(created.getId()).toUri();
+        return ResponseEntity.created(location).body(created);
     }
 
     @Operation(summary = "Lister les reservations", description = "Consulte l'historique des reservations avec filtrage optionnel par utilisateur, evenement ou statut.")
@@ -70,6 +75,13 @@ public class ReservationController {
         return ResponseEntity.ok(reservationService.getReservationById(id));
     }
 
+    @Operation(summary = "Consulter mes reservations", description = "Reservations creees par l'utilisateur connecte, d'apres son jeton.")
+    @ApiResponse(responseCode = "200", description = "Mes reservations")
+    @GetMapping("/mine")
+    public ResponseEntity<List<ReservationResponseDTO>> getMyReservations() {
+        return ResponseEntity.ok(reservationService.getMyReservations());
+    }
+
     @Operation(summary = "Consulter les reservations d'un utilisateur", description = "Permet a un etudiant ou enseignant de consulter son historique de reservations.")
     @ApiResponse(responseCode = "200", description = "Reservations de l'utilisateur recuperees")
     @GetMapping("/user/{userId}")
@@ -83,11 +95,26 @@ public class ReservationController {
             @ApiResponse(responseCode = "404", description = "Reservation introuvable"),
             @ApiResponse(responseCode = "409", description = "Impossible de confirmer : conflit de creneau apparu entre-temps")
     })
+    @PreAuthorize("hasAnyRole('ADMIN', 'RESPONSABLE_MAINTENANCE', 'RESPONSABLE_EVENEMENT')")
     @PatchMapping("/{id}/statut")
     public ResponseEntity<ReservationResponseDTO> updateStatut(
             @PathVariable Long id,
             @Valid @RequestBody UpdateStatusDTO dto) {
         return ResponseEntity.ok(reservationService.updateReservationStatus(id, dto.getStatut()));
+    }
+
+    @Operation(summary = "Modifier une reservation", description = "Modifie une reservation EN_ATTENTE. Reserve a son createur ou a un gestionnaire.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Reservation modifiee"),
+            @ApiResponse(responseCode = "400", description = "Donnees ou dates invalides"),
+            @ApiResponse(responseCode = "404", description = "Reservation ou ressource introuvable"),
+            @ApiResponse(responseCode = "409", description = "Reservation deja traitee ou creneau deja reserve")
+    })
+    @PutMapping("/{id}")
+    public ResponseEntity<ReservationResponseDTO> updateReservation(
+            @PathVariable Long id,
+            @Valid @RequestBody ReservationRequestDTO dto) {
+        return ResponseEntity.ok(reservationService.updateReservation(id, dto));
     }
 
     @Operation(summary = "Annuler une reservation", description = "Passe le statut de la reservation a ANNULEE, liberant immediatement les ressources pour d'autres usagers.")

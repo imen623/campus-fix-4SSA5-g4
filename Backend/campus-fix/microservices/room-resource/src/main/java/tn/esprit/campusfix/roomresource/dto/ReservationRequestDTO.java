@@ -27,7 +27,6 @@ public class ReservationRequestDTO {
     @NotBlank(message = "Le motif de la reservation est obligatoire")
     private String motif;
 
-    @NotNull(message = "L'identifiant de l'utilisateur (userId) est obligatoire")
     private Long userId;
 
     private Long eventId;
