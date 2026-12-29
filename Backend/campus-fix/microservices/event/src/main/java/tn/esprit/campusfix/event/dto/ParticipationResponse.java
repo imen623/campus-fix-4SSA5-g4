@@ -1,5 +1,6 @@
 package tn.esprit.campusfix.event.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import tn.esprit.campusfix.event.entity.StatutParticipation;
 
 import java.time.LocalDateTime;
@@ -9,10 +10,15 @@ import java.time.LocalDateTime;
  */
 public class ParticipationResponse {
 
+    @Schema(description = "Identifiant de l'inscription", example = "1")
     private Long id;
+    @Schema(description = "Identifiant de l'événement", example = "1")
     private Long evenementId;
+    @Schema(description = "Identifiant de l'utilisateur inscrit", example = "2")
     private Long utilisateurId;
+    @Schema(description = "Date et heure de l'inscription", example = "2027-06-01T10:30:00")
     private LocalDateTime dateParticipation;
+    @Schema(description = "Statut de l'inscription", example = "INSCRIT")
     private StatutParticipation statut;
 
     public ParticipationResponse() {

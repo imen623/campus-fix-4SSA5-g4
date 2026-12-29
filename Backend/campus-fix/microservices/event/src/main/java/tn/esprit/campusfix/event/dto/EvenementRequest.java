@@ -1,5 +1,6 @@
 package tn.esprit.campusfix.event.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -12,23 +13,30 @@ import java.time.LocalDateTime;
 public class EvenementRequest {
 
     @NotBlank(message = "Le titre est obligatoire")
+    @Schema(description = "Titre de l'événement", example = "Atelier Spring Boot")
     private String titre;
 
+    @Schema(description = "Description libre (facultative)", example = "Découverte des microservices")
     private String description;
 
     @NotNull(message = "La date de début est obligatoire")
+    @Schema(description = "Date et heure de début", example = "2027-06-10T09:00:00")
     private LocalDateTime dateDebut;
 
     @NotNull(message = "La date de fin est obligatoire")
+    @Schema(description = "Date et heure de fin, après le début", example = "2027-06-10T12:00:00")
     private LocalDateTime dateFin;
 
+    @Schema(description = "Identifiant de la salle dans room-resource (facultatif)", example = "1")
     private Long salleId;
 
     @NotNull(message = "L'identifiant de l'organisateur est obligatoire")
+    @Schema(description = "Identifiant de l'organisateur", example = "1")
     private Long organisateurId;
 
     @NotNull(message = "La capacité maximale est obligatoire")
     @Min(value = 1, message = "La capacité maximale doit être supérieure à 0")
+    @Schema(description = "Nombre maximal de participants", example = "30")
     private Integer capaciteMax;
 
     public EvenementRequest() {
@@ -45,6 +53,7 @@ public class EvenementRequest {
         this.capaciteMax = capaciteMax;
     }
 
+    @Schema(hidden = true)
     @AssertTrue(message = "La date de fin doit être postérieure à la date de début")
     public boolean isDateFinAfterDateDebut() {
         if (dateDebut == null || dateFin == null) {
