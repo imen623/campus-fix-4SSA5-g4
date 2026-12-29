@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -77,7 +78,7 @@ public class InterventionRestController {
     @ApiResponse(responseCode = "201", description = "Intervention creee")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Intervention add(@RequestBody InterventionRequest requete, @AuthenticationPrincipal Jwt jwt,
+    public Intervention add(@Valid @RequestBody InterventionRequest requete, @AuthenticationPrincipal Jwt jwt,
             Authentication authentication) {
         Intervention valeur = requestEntityMapper.toEntity(requete);
         if (!estResponsable(authentication)) {
@@ -88,7 +89,7 @@ public class InterventionRestController {
 
     @Operation(summary = "Modifier une intervention")
     @PutMapping("/{id}")
-    public Intervention modify(@PathVariable Long id, @RequestBody InterventionRequest valeur) {
+    public Intervention modify(@PathVariable Long id, @Valid @RequestBody InterventionRequest valeur) {
         return service.modifyIntervention(id, requestEntityMapper.toEntity(valeur));
     }
 

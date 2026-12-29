@@ -7,6 +7,7 @@ import tn.esprit.campusfix.intervention.mapper.RequestEntityMapper;
 import tn.esprit.campusfix.intervention.service.CodeService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -35,13 +36,13 @@ public class CodeRestController {
     @Operation(description = "Ajouter un Code")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Code add(@RequestBody CodeRequest valeur) {
+    public Code add(@Valid @RequestBody CodeRequest valeur) {
         return service.addCode(requestEntityMapper.toEntity(valeur));
     }
 
     @Operation(description = "Modifier un Code")
     @PutMapping("/{id}")
-    public Code modify(@PathVariable Long id, @RequestBody CodeRequest valeur) {
+    public Code modify(@PathVariable Long id, @Valid @RequestBody CodeRequest valeur) {
         return service.modifyCode(id, requestEntityMapper.toEntity(valeur));
     }
 

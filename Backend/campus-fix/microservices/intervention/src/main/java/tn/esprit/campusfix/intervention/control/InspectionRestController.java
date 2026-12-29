@@ -7,6 +7,7 @@ import tn.esprit.campusfix.intervention.mapper.RequestEntityMapper;
 import tn.esprit.campusfix.intervention.service.InspectionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -35,13 +36,13 @@ public class InspectionRestController {
     @Operation(description = "Ajouter un Inspection")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Inspection add(@RequestBody InspectionRequest valeur) {
+    public Inspection add(@Valid @RequestBody InspectionRequest valeur) {
         return service.addInspection(requestEntityMapper.toEntity(valeur));
     }
 
     @Operation(description = "Modifier un Inspection")
     @PutMapping("/{id}")
-    public Inspection modify(@PathVariable Long id, @RequestBody InspectionRequest valeur) {
+    public Inspection modify(@PathVariable Long id, @Valid @RequestBody InspectionRequest valeur) {
         return service.modifyInspection(id, requestEntityMapper.toEntity(valeur));
     }
 

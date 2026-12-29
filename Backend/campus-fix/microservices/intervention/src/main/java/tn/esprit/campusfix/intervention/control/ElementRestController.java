@@ -7,6 +7,7 @@ import tn.esprit.campusfix.intervention.mapper.RequestEntityMapper;
 import tn.esprit.campusfix.intervention.service.ElementService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -35,13 +36,13 @@ public class ElementRestController {
     @Operation(description = "Ajouter un Element")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Element add(@RequestBody ElementRequest valeur) {
+    public Element add(@Valid @RequestBody ElementRequest valeur) {
         return service.addElement(requestEntityMapper.toEntity(valeur));
     }
 
     @Operation(description = "Modifier un Element")
     @PutMapping("/{id}")
-    public Element modify(@PathVariable Long id, @RequestBody ElementRequest valeur) {
+    public Element modify(@PathVariable Long id, @Valid @RequestBody ElementRequest valeur) {
         return service.modifyElement(id, requestEntityMapper.toEntity(valeur));
     }
 
