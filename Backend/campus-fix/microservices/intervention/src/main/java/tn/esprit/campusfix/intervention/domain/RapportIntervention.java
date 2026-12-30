@@ -1,5 +1,6 @@
 package tn.esprit.campusfix.intervention.domain;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -17,7 +18,9 @@ public class RapportIntervention {
     private Long id;
 
 
-    @Column(nullable = false)
+    @Column(nullable = false, updatable = false)
+    @Schema(description = "Date de creation du rapport, definie automatiquement",
+            accessMode = Schema.AccessMode.READ_ONLY)
     private LocalDateTime dateRapport;
 
     @Column(nullable = false, length = 2000)

@@ -5,7 +5,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -15,9 +14,6 @@ import lombok.Setter;
 @NoArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class RapportInterventionRequest {
-    @NotNull(message = "La date du rapport est obligatoire")
-    private LocalDateTime dateRapport;
-
     @NotBlank(message = "Les travaux effectues sont obligatoires")
     @Size(max = 2000, message = "Les travaux effectues ne doivent pas depasser 2000 caracteres")
     private String travauxEffectues;

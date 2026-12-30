@@ -1,0 +1,367 @@
+name: campus-fix
+
+# Les images Java utilisent les JAR deja compiles dans chaque target/, comme Intervention.
+# .env contient les identifiants de demonstration ; .env.example permet de le recreer.
+x-mysql: &mysql
+  image: mysql:8.4
+  restart: unless-stopped
+  mem_limit: 512m
+  command:
+    - --performance-schema=OFF
+    - --innodb-buffer-pool-size=64M
+    - --max-connections=40
+    - --table-open-cache=256
+  environment: &mysql-environment
+    MYSQL_ROOT_PASSWORD: "${DB_PASSWORD:-}"
+    MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+    MYSQL_ROOT_HOST: "%"
+  healthcheck:
+    test: ["CMD-SHELL", "mysql --protocol=TCP -h 127.0.0.1 -uroot --password=\"$$MYSQL_ROOT_PASSWORD\" \"$$MYSQL_DATABASE\" -e 'SELECT 1' >/dev/null 2>&1"]
+    interval: 15s
+    timeout: 10s
+    retries: 30
+    start_period: 45s
+
+x-app-environment: &app-environment
+  TZ: Africa/Tunis
+  JAVA_TOOL_OPTIONS: '-Xms64m -Xmx256m -XX:ActiveProcessorCount=2'
+  EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:8761/eureka/
+  # L'emetteur reste l'adresse du navigateur ; les cles sont lues sur le reseau Docker.
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI: http://localhost:8180/realms/campus-fix
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://keycloak:8080/realms/campus-fix/protocol/openid-connect/certs
+
+x-database-environment: &database-environment
+  SPRING_DATASOURCE_USERNAME: root
+  SPRING_DATASOURCE_PASSWORD: "${DB_PASSWORD:-}"
+
+x-messaging-environment: &messaging-environment
+  SPRING_RABBITMQ_HOST: rabbitmq
+  SPRING_RABBITMQ_USERNAME: guest
+  SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Definir RABBITMQ_PASSWORD dans .env}
+
+x-app: &app
+  restart: unless-stopped
+  mem_limit: 512m
+  depends_on: &app-dependencies
+    eureka:
+      condition: service_healthy
+    keycloak:
+      condition: service_healthy
+
+services:
+  user-db:
+    <<: *mysql
+    environment:
+      <<: *mysql-environment
+      MYSQL_DATABASE: campus_fix_user
+    volumes:
+      - user-db-data:/var/lib/mysql
+
+  intervention-db:
+    <<: *mysql
+    environment:
+      <<: *mysql-environment
+      MYSQL_DATABASE: campusfix_intervention
+    volumes:
+      - intervention-db-data:/var/lib/mysql
+
+  maintenance-db:
+    <<: *mysql
+    environment:
+      <<: *mysql-environment
+      MYSQL_DATABASE: maintenance
+    volumes:
+      - maintenance-db-data:/var/lib/mysql
+
+  lost-found-db:
+    <<: *mysql
+    environment:
+      <<: *mysql-environment
+      MYSQL_DATABASE: lostfound_db
+    volumes:
+      - lost-found-db-data:/var/lib/mysql
+
+  event-db:
+    <<: *mysql
+    environment:
+      <<: *mysql-environment
+      MYSQL_DATABASE: event_db
+    volumes:
+      - event-db-data:/var/lib/mysql
+
+  training-workshop-db:
+    <<: *mysql
+    environment:
+      <<: *mysql-environment
+      MYSQL_DATABASE: training_db
+    volumes:
+      - training-workshop-db-data:/var/lib/mysql
+
+  room-resource-db:
+    <<: *mysql
+    environment:
+      <<: *mysql-environment
+      MYSQL_DATABASE: room_resource_db
+    volumes:
+      - room-resource-db-data:/var/lib/mysql
+
+  mongodb:
+    image: mongo:8.0
+    restart: unless-stopped
+    mem_limit: 512m
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25"]
+    volumes:
+      - mongodb-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ ping: 1 }).ok ? 0 : 1)"]
+      interval: 20s
+      timeout: 15s
+      retries: 30
+      start_period: 30s
+
+  mongodb-init:
+    image: mongo:8.0
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    command:
+      - mongosh
+      - --host
+      - mongodb
+      - --quiet
+      - --eval
+      - |
+        try {
+          rs.status();
+        } catch (error) {
+          if (error.codeName !== "NotYetInitialized") { throw error; }
+          rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "mongodb:27017" }] });
+        }
+        for (let attempt = 0; attempt < 60; attempt++) {
+          if (db.hello().isWritablePrimary) { quit(0); }
+          sleep(1000);
+        }
+        quit(1);
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    restart: unless-stopped
+    mem_limit: 512m
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Definir RABBITMQ_PASSWORD dans .env}
+      # Autoriser guest entre conteneurs pour cette demonstration.
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "+S 2:2 -rabbit loopback_users []"
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 30s
+      timeout: 30s
+      retries: 10
+      start_period: 90s
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    restart: unless-stopped
+    mem_limit: 1g
+    command: ["start-dev", "--import-realm"]
+    environment:
+      JAVA_OPTS_KC_HEAP: '-Xms128m -Xmx512m'
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Definir KEYCLOAK_ADMIN_PASSWORD dans .env}
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "127.0.0.1:8180:8080"
+    volumes:
+      - keycloak-data:/opt/keycloak/data
+      - ./keycloak/realm-export.json:/opt/keycloak/data/import/campus-fix-realm.json:ro
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000;
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3;
+          read -r status <&3;
+          [[ "$$status" == *" 200 "* ]]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  eureka:
+    build: ./microservices/eureka
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      TZ: Africa/Tunis
+      JAVA_TOOL_OPTIONS: '-Xms64m -Xmx256m -XX:ActiveProcessorCount=2'
+    ports:
+      - "127.0.0.1:8761:8761"
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/8761;
+          printf 'GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3;
+          read -r status <&3;
+          [[ "$$status" == *" 200 "* ]]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  user:
+    <<: *app
+    build: ./microservices/user
+    environment:
+      <<: [*app-environment, *database-environment]
+      SPRING_DATASOURCE_URL: jdbc:mysql://user-db:3306/campus_fix_user?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    ports:
+      - "127.0.0.1:8087:8087"
+    depends_on:
+      <<: *app-dependencies
+      user-db:
+        condition: service_healthy
+
+  intervention:
+    <<: *app
+    build: ./microservices/intervention
+    environment:
+      <<: [*app-environment, *database-environment, *messaging-environment]
+      SERVER_PORT: "8088"
+      SPRING_DATASOURCE_URL: jdbc:mysql://intervention-db:3306/campusfix_intervention?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    ports:
+      - "127.0.0.1:8088:8088"
+    depends_on:
+      <<: *app-dependencies
+      intervention-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  maintenance:
+    <<: *app
+    build: ./microservices/maintenance
+    environment:
+      <<: [*app-environment, *database-environment, *messaging-environment]
+      SPRING_DATASOURCE_URL: jdbc:mysql://maintenance-db:3306/maintenance?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    ports:
+      - "127.0.0.1:8091:8088"
+    depends_on:
+      <<: *app-dependencies
+      maintenance-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  lost-found:
+    <<: *app
+    build: ./microservices/lost-found
+    environment:
+      <<: [*app-environment, *database-environment, *messaging-environment]
+      SPRING_DATASOURCE_URL: jdbc:mysql://lost-found-db:3306/lostfound_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    ports:
+      - "127.0.0.1:8084:8084"
+    depends_on:
+      <<: *app-dependencies
+      lost-found-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  event:
+    <<: *app
+    build: ./microservices/event
+    environment:
+      <<: [*app-environment, *database-environment, *messaging-environment]
+      SPRING_DATASOURCE_URL: jdbc:mysql://event-db:3306/event_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    ports:
+      - "127.0.0.1:8085:8085"
+    depends_on:
+      <<: *app-dependencies
+      event-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  training-workshop:
+    <<: *app
+    build: ./microservices/training-workshop
+    environment:
+      <<: [*app-environment, *database-environment, *messaging-environment]
+      SPRING_DATASOURCE_URL: jdbc:mysql://training-workshop-db:3306/training_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    ports:
+      - "127.0.0.1:8083:8083"
+    depends_on:
+      <<: *app-dependencies
+      training-workshop-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  room-resource:
+    <<: *app
+    build: ./microservices/room-resource
+    environment:
+      <<: [*app-environment, *database-environment]
+      SPRING_DATASOURCE_URL: jdbc:mysql://room-resource-db:3306/room_resource_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    ports:
+      - "127.0.0.1:8086:8086"
+    depends_on:
+      <<: *app-dependencies
+      room-resource-db:
+        condition: service_healthy
+
+  greencampus:
+    <<: *app
+    build: ./microservices/GreenCampus
+    environment:
+      <<: *app-environment
+      MONGODB_URI: mongodb://mongodb:27017/campusfix_greencampus?replicaSet=rs0
+    ports:
+      - "127.0.0.1:8099:8099"
+    depends_on:
+      <<: *app-dependencies
+      mongodb-init:
+        condition: service_completed_successfully
+
+  gateway:
+    <<: *app
+    build: ./microservices/Gateway
+    environment:
+      <<: *app-environment
+      KEYCLOAK_BACKCHANNEL_URI: http://keycloak:8080/realms/campus-fix
+    ports:
+      - "127.0.0.1:8089:8089"
+
+  frontend:
+    build: ../../Frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:8080"
+    depends_on:
+      gateway:
+        condition: service_started
+
+volumes:
+  user-db-data:
+  intervention-db-data:
+  maintenance-db-data:
+  lost-found-db-data:
+  event-db-data:
+  training-workshop-db-data:
+  room-resource-db-data:
+  mongodb-data:
+  rabbitmq-data:
+  keycloak-data:

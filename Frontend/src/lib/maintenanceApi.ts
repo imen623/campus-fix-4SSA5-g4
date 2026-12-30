@@ -1,14 +1,6 @@
-import { getAccessToken } from './auth';
+import { apiRequest } from './api';
 
-const API_BASE = '/backend/maintenance';
-
-async function authHeaders(): Promise<HeadersInit> {
-    const token = await getAccessToken();
-    return {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-    };
-}
+const TICKETS_BASE = '/maintenance/api/tickets';
 
 export interface BackendTicket {
     idTicket: number;
@@ -23,67 +15,58 @@ export interface BackendTicket {
     idUserCreateur: number | null;
     idTechnicienAssigne: number | null;
     idRessourceConcernee: number | null;
-    commentaires: BackendCommentaire[];
+    commentaires: BackendCommentaire[] | null;
 }
 
 export interface BackendCommentaire {
-    idCommentaireT: number;
+    idCommentaire: number;
     contenu: string;
     createdAt: string;
     updatedAt: string | null;
     idUserAuteur: number | null;
 }
 
+export interface CreateTicketRequest {
+    titre: string;
+    description: string;
+    categorie: BackendTicket['categorie'];
+    priorite: BackendTicket['priorite'];
+    idUserCreateur: number;
+    idRessourceConcernee: number | null;
+}
+
+function positiveId(id: number): number {
+    if (!Number.isSafeInteger(id) || id <= 0) {
+        throw new Error('Un identifiant entier et positif est requis.');
+    }
+    return id;
+}
+
+const ticketPath = (id: number) => `${TICKETS_BASE}/${positiveId(id)}`;
+
 export const maintenanceApi = {
-    async getAllTickets(): Promise<BackendTicket[]> {
-        const res = await fetch(`${API_BASE}/api/tickets`, { headers: await authHeaders() });
-        if (!res.ok) throw new Error(`Erreur ${res.status}`);
-        return res.json();
-    },
+    getAllTickets: (signal?: AbortSignal): Promise<BackendTicket[]> =>
+        apiRequest(TICKETS_BASE, { signal }),
 
-    async createTicket(payload: Partial<BackendTicket>): Promise<BackendTicket> {
-        const res = await fetch(`${API_BASE}/api/tickets`, {
-            method: 'POST',
-            headers: await authHeaders(),
-            body: JSON.stringify(payload),
-        });
-        if (!res.ok) throw new Error(`Erreur ${res.status}`);
-        return res.json();
-    },
+    getMyTickets: (signal?: AbortSignal): Promise<BackendTicket[]> =>
+        apiRequest(`${TICKETS_BASE}/mine`, { signal }),
 
-    async affecterTechnicien(idTicket: number, idTechnicien: number): Promise<BackendTicket> {
-        const res = await fetch(`${API_BASE}/api/tickets/${idTicket}/affecter/${idTechnicien}`, {
-            method: 'PUT',
-            headers: await authHeaders(),
-        });
-        if (!res.ok) throw new Error(`Erreur ${res.status}`);
-        return res.json();
-    },
+    getTicket: (idTicket: number): Promise<BackendTicket> => apiRequest(ticketPath(idTicket)),
 
-    async validerTicket(idTicket: number): Promise<BackendTicket> {
-        const res = await fetch(`${API_BASE}/api/tickets/${idTicket}/valider`, {
-            method: 'PUT',
-            headers: await authHeaders(),
-        });
-        if (!res.ok) throw new Error(`Erreur ${res.status}`);
-        return res.json();
-    },
+    createTicket: (body: CreateTicketRequest): Promise<BackendTicket> =>
+        apiRequest(TICKETS_BASE, { method: 'POST', body }),
 
-    async ajouterCommentaire(idTicket: number, contenu: string): Promise<BackendCommentaire> {
-        const res = await fetch(`${API_BASE}/api/tickets/${idTicket}/commentaires`, {
-            method: 'POST',
-            headers: await authHeaders(),
-            body: JSON.stringify({ contenu }),
-        });
-        if (!res.ok) throw new Error(`Erreur ${res.status}`);
-        return res.json();
-    },
+    affecterTechnicien: (idTicket: number, idTechnicien: number): Promise<BackendTicket> =>
+        apiRequest(`${ticketPath(idTicket)}/affecter/${positiveId(idTechnicien)}`, { method: 'PUT' }),
 
-    async supprimerTicket(idTicket: number): Promise<void> {
-        const res = await fetch(`${API_BASE}/api/tickets/${idTicket}`, {
-            method: 'DELETE',
-            headers: await authHeaders(),
-        });
-        if (!res.ok) throw new Error(`Erreur ${res.status}`);
-    },
+    validerTicket: (idTicket: number): Promise<BackendTicket> =>
+        apiRequest(`${ticketPath(idTicket)}/valider`, { method: 'PUT' }),
+
+    ajouterCommentaire: (idTicket: number, contenu: string, idUserAuteur: number): Promise<BackendCommentaire> =>
+        apiRequest(`${ticketPath(idTicket)}/commentaires`, {
+            method: 'POST', body: { contenu, idUserAuteur: positiveId(idUserAuteur) },
+        }),
+
+    supprimerTicket: (idTicket: number): Promise<void> =>
+        apiRequest(ticketPath(idTicket), { method: 'DELETE' }),
 };

@@ -8,10 +8,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 @Service
 @AllArgsConstructor
 public class RapportInterventionServiceImpl implements RapportInterventionService {
+    private static final ZoneId ZONE_TUNIS = ZoneId.of("Africa/Tunis");
     private final RapportInterventionRepository rapportRepository;
     private final InterventionRepository interventionRepository;
 
@@ -30,6 +33,7 @@ public class RapportInterventionServiceImpl implements RapportInterventionServic
     @Transactional
     public RapportIntervention addRapportIntervention(RapportIntervention valeur) {
         valeur.setId(null);
+        valeur.setDateRapport(LocalDateTime.now(ZONE_TUNIS));
 
         valeur.setIntervention(trouverIntervention(valeur.getIntervention()));
         if (rapportRepository.existsByIntervention_Id(valeur.getIntervention().getId())) {
@@ -50,7 +54,6 @@ public class RapportInterventionServiceImpl implements RapportInterventionServic
             }
         });
         existant.setIntervention(intervention);
-        existant.setDateRapport(valeur.getDateRapport());
         existant.setTravauxEffectues(valeur.getTravauxEffectues());
         existant.setResultat(valeur.getResultat());
         existant.setRemarques(valeur.getRemarques());

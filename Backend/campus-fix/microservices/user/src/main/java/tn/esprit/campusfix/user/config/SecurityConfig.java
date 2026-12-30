@@ -23,6 +23,10 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/v3/api-docs",
                                 "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").permitAll()
                         .requestMatchers("/actuator/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/users/techniciens")
+                            .hasAnyRole("ADMIN", "RESPONSABLE_MAINTENANCE", "TECHNICIEN")
+                        .requestMatchers(HttpMethod.HEAD, "/users/techniciens")
+                            .hasAnyRole("ADMIN", "RESPONSABLE_MAINTENANCE", "TECHNICIEN")
                         .requestMatchers(HttpMethod.GET, "/users/me", "/users/{id}").authenticated()
                         .requestMatchers(HttpMethod.HEAD, "/users/me", "/users/{id}").authenticated()
                         .requestMatchers("/users", "/users/**").hasRole("ADMIN")

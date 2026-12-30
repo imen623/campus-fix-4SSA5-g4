@@ -6,15 +6,17 @@ export interface InterventionBody {
   datePlanifiee: string; dateDebut: string | null; dateFin: string | null; statut: InterventionStatus;
   description: string; signalementId: number; equipementId: number; demandeurId: number; technicienAffecteId: number | null;
 }
-export interface ApiIntervention extends InterventionBody { id: number; dateCreation?: string; dateMiseAJour?: string }
+export interface ApiIntervention extends InterventionBody {
+  id: number; dateCreation?: string; dateMiseAJour?: string; createurKeycloakId?: string | null;
+}
 export interface InspectionBody { dateInspection: string; description: string; resultat: InspectionResult; intervention: { id: number } }
 export interface ApiInspection extends Omit<InspectionBody, 'intervention'> {
   id: number; intervention: ApiIntervention; dateCreation?: string; dateMiseAJour?: string;
 }
 export interface RapportBody {
-  dateRapport: string; travauxEffectues: string; resultat: string; remarques: string | null; intervention: { id: number };
+  travauxEffectues: string; resultat: string; remarques: string | null; intervention: { id: number };
 }
-export interface ApiRapport extends Omit<RapportBody, 'intervention'> { id: number; intervention: ApiIntervention }
+export interface ApiRapport extends Omit<RapportBody, 'intervention'> { id: number; dateRapport: string; intervention: ApiIntervention }
 export interface ApiElement { id: number; description: string; dateCreation?: string; dateMiseAJour?: string }
 export interface ApiCode extends ApiElement { valeur: string }
 export interface ElementInspectionBody {

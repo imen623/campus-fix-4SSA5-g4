@@ -67,7 +67,6 @@ public class RequestEntityMapper {
 
     public RapportIntervention toEntity(RapportInterventionRequest request) {
         RapportIntervention entity = new RapportIntervention();
-        entity.setDateRapport(request.getDateRapport());
         entity.setTravauxEffectues(request.getTravauxEffectues());
         entity.setResultat(request.getResultat());
         entity.setRemarques(request.getRemarques());

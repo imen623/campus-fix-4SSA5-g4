@@ -35,9 +35,11 @@
       request.headers = request.headers || {};
       const authorizationKeys = Object.keys(request.headers).filter(key => key.toLowerCase() === 'authorization');
       if (documentation) {
-        const session = await readSession();
+        // The Gateway session grants access to the full API documentation.
+        // Keep the execution token out of schema requests so roles do not hide routes.
+        await readSession();
         authorizationKeys.forEach(key => { delete request.headers[key]; });
-        request.headers.Authorization = 'Bearer ' + session.accessToken;
+        request.credentials = 'same-origin';
       } else if (!document.getElementById('send-session-token').checked) {
         authorizationKeys.forEach(key => { delete request.headers[key]; });
       } else if (authorizationKeys.length === 0) {

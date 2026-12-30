@@ -56,7 +56,7 @@ export interface Reservation {
 
 export type TicketCategory = 'Réseau' | 'Équipement' | 'Électricité' | 'Plomberie';
 export type TicketPriority = 'Faible' | 'Moyenne' | 'Élevée' | 'Urgente';
-export type TicketStatus = 'Ouvert' | 'Affecté' | 'En cours' | 'Résolu' | 'Fermé';
+export type TicketStatus = 'Ouvert' | 'Affecté' | 'En cours' | 'Résolu' | 'Fermé' | 'Annulé';
 
 export interface TicketComment {
   id: string;

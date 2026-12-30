@@ -16,6 +16,8 @@ import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
+import java.util.Objects;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -84,13 +86,26 @@ public class InterventionRestController {
         if (!estResponsable(authentication)) {
             valeur.setTechnicienAffecteId(technicienConnecteService.verifierIdentite(valeur.getTechnicienAffecteId(), jwt));
         }
+        if (jwt == null || jwt.getSubject() == null || jwt.getSubject().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Identite du createur absente du jeton");
+        }
+        valeur.setCreateurKeycloakId(jwt.getSubject());
         return service.addIntervention(valeur);
     }
 
-    @Operation(summary = "Modifier une intervention")
+    @Operation(summary = "Modifier une intervention",
+            description = "Un responsable peut modifier toute intervention ; un technicien peut modifier celle qu'il a creee.")
     @PutMapping("/{id}")
-    public Intervention modify(@PathVariable Long id, @Valid @RequestBody InterventionRequest valeur) {
-        return service.modifyIntervention(id, requestEntityMapper.toEntity(valeur));
+    public Intervention modify(@PathVariable Long id, @Valid @RequestBody InterventionRequest valeur,
+            @AuthenticationPrincipal Jwt jwt, Authentication authentication) {
+        Intervention existant = verifierModification(id, jwt, authentication, false);
+        Intervention demande = requestEntityMapper.toEntity(valeur);
+        if (!estResponsable(authentication)
+                && !Objects.equals(existant.getTechnicienAffecteId(), demande.getTechnicienAffecteId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "La modification de l'affectation est reservee aux responsables");
+        }
+        return service.modifyIntervention(id, demande);
     }
 
     @Operation(summary = "Supprimer une intervention")
@@ -119,7 +134,9 @@ public class InterventionRestController {
 
     @Operation(summary = "Modifier le statut d'une intervention")
     @PatchMapping("/{id}/status")
-    public Intervention changerStatut(@PathVariable Long id, @RequestParam StatutIntervention statut) {
+    public Intervention changerStatut(@PathVariable Long id, @RequestParam StatutIntervention statut,
+            @AuthenticationPrincipal Jwt jwt, Authentication authentication) {
+        verifierModification(id, jwt, authentication, true);
         return service.changerStatut(id, statut);
     }
 
@@ -131,6 +148,22 @@ public class InterventionRestController {
             @AuthenticationPrincipal Jwt jwt) {
         Long identite = technicienConnecteService.verifierIdentite(technicienId, jwt);
         return service.prendreEnCharge(id, identite);
+    }
+
+    private Intervention verifierModification(Long id, Jwt jwt, Authentication authentication,
+            boolean autoriserTechnicienAssigne) {
+        Intervention intervention = service.retrieveIntervention(id);
+        if (estResponsable(authentication)) {
+            return intervention;
+        }
+        Long technicienId = technicienConnecteService.recupererTechnicienConnecte(jwt);
+        boolean auteur = jwt.getSubject().equals(intervention.getCreateurKeycloakId());
+        boolean assigne = technicienId.equals(intervention.getTechnicienAffecteId());
+        if (!auteur && !(autoriserTechnicienAssigne && assigne)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Seul le technicien createur peut modifier cette intervention");
+        }
+        return intervention;
     }
 
     private boolean estResponsable(Authentication authentication) {

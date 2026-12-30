@@ -1,5 +1,6 @@
 package tn.esprit.campusfix.intervention.domain;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -46,6 +47,11 @@ public class Intervention {
 
     @Column(updatable = false)
     private LocalDateTime dateCreation;
+
+    @Column(name = "createur_keycloak_id", length = 255, updatable = false)
+    @Schema(description = "Identite Keycloak de l'auteur, enregistree a la creation",
+            accessMode = Schema.AccessMode.READ_ONLY)
+    private String createurKeycloakId;
 
     private LocalDateTime dateMiseAJour;
 

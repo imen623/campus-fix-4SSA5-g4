@@ -87,6 +87,8 @@ export function CampusProvider({ children }: { children: React.ReactNode }) {
   const [dataErrors, setDataErrors] = useState<Record<string, string>>({});
   const [users, setUsers] = useState<User[]>([]);
   const [interventions, setInterventions] = useState<Intervention[]>([]);
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [resources, setResources] = useState<Resource[]>([]);
   const [publicPage, setPublicPage] = useState<PublicPage>('landing');
   const [activeModule, setActiveModule] = useState<ModuleKey>('dashboard');
   const [requestedTab, setRequestedTab] = useState<string | null>(null);
@@ -118,6 +120,7 @@ export function CampusProvider({ children }: { children: React.ReactNode }) {
       if (!mounted) return;
       setAuthenticated(false); setRoles([]); setProfile(null);
       setUsers([]); setInterventions([]); setDataErrors({}); setProfileError(null);
+      setTickets([]); setResources([]);
       setActiveModule('dashboard'); setPublicPage('login'); setDataLoading(false);
     };
     keycloak.onTokenExpired = () => { keycloak.updateToken(30).catch(() => keycloak.clearToken()); };
@@ -195,6 +198,7 @@ export function CampusProvider({ children }: { children: React.ReactNode }) {
   };
   const handleLogout = async () => {
     setProfile(null); setUsers([]); setInterventions([]);
+    setTickets([]); setResources([]);
     await logout();
   };
 
@@ -208,8 +212,8 @@ export function CampusProvider({ children }: { children: React.ReactNode }) {
     toast, showToast, clearToast: () => setToast(null),
     profileLoading, profileError, dataLoading, dataErrors, reloadProfile, refreshData,
     users, setUsers, interventions, setInterventions,
-    resources: [], setResources: unavailable, reservations: [], setReservations: unavailable,
-    tickets: [], setTickets: unavailable, inspections: [], setInspections: unavailable,
+    resources, setResources, reservations: [], setReservations: unavailable,
+    tickets, setTickets, inspections: [], setInspections: unavailable,
     refElements: [], setRefElements: unavailable, refCodes: [], setRefCodes: unavailable,
     rapports: [], setRapports: unavailable, clubs: [], setClubs: unavailable,
     events: [], setEvents: unavailable, eventParticipants: [], setEventParticipants: unavailable,
@@ -221,7 +225,7 @@ export function CampusProvider({ children }: { children: React.ReactNode }) {
       const found = [currentUser, ...users].find((item) => item.id === id);
       return found ? (found.prenom + ' ' + found.nom).trim() : 'Utilisateur #' + id;
     },
-    getResourceName: (id) => id ? 'Équipement #' + id : 'Non précisé',
+    getResourceName: (id) => resources.find((item) => item.id === id)?.nom || (id ? 'Ressource #' + id : 'Non précisé'),
     getClubName: (id) => id ? 'Club #' + id : 'Non précisé',
     getEventTitle: (id) => id ? 'Événement #' + id : 'Aucun',
   }}>{children}</CampusContext.Provider>;

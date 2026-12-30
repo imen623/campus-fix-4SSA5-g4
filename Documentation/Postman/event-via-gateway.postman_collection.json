@@ -1,0 +1,215 @@
+{
+  "info": {
+    "_postman_id": "c7e8d1a2-4b5f-4c91-9e12-1a2b3c4d5e6f",
+    "name": "Atelier API Gateway - Event",
+    "description": "Collection Postman pour tester le microservice Event à travers l'API Gateway Campus-Fix (port 8089, route /event/** avec StripPrefix=1). La Gateway demande un jeton Keycloak pour toutes les requêtes : coller le jeton dans la variable de collection 'token' (voir docs/SECURITY_EVENT.md), sans jamais exporter ni commiter sa valeur.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "gateway",
+      "value": "http://localhost:8089",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Lister les événements (GET)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gateway}}/event/api/events",
+          "host": [
+            "{{gateway}}"
+          ],
+          "path": [
+            "event",
+            "api",
+            "events"
+          ],
+          "query": [
+            {
+              "key": "statut",
+              "value": "PUBLIE",
+              "disabled": true
+            }
+          ]
+        },
+        "description": "Récupère la liste des événements via la Gateway (filtre optionnel statut)."
+      },
+      "response": []
+    },
+    {
+      "name": "2. Obtenir un événement par ID (GET)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gateway}}/event/api/events/1",
+          "host": [
+            "{{gateway}}"
+          ],
+          "path": [
+            "event",
+            "api",
+            "events",
+            "1"
+          ]
+        },
+        "description": "Récupère les détails de l'événement d'identifiant 1 via la Gateway."
+      },
+      "response": []
+    },
+    {
+      "name": "3. Créer un événement (POST)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"titre\": \"Atelier API Gateway Campus-Fix\",\n  \"description\": \"Découverte du routage dynamique avec Spring Cloud Gateway et Eureka.\",\n  \"dateDebut\": \"2026-12-20T09:00:00\",\n  \"dateFin\": \"2026-12-20T17:00:00\",\n  \"organisateurId\": 5,\n  \"capaciteMax\": 40\n}"
+        },
+        "url": {
+          "raw": "{{gateway}}/event/api/events",
+          "host": [
+            "{{gateway}}"
+          ],
+          "path": [
+            "event",
+            "api",
+            "events"
+          ]
+        },
+        "description": "Crée un nouvel événement au statut initial BROUILLON sans salleId (retourne 201 Created). Ajoutez salleId si Room & Resource est démarré."
+      },
+      "response": []
+    },
+    {
+      "name": "4. Publier un événement (PATCH)",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gateway}}/event/api/events/2/publish",
+          "host": [
+            "{{gateway}}"
+          ],
+          "path": [
+            "event",
+            "api",
+            "events",
+            "2",
+            "publish"
+          ]
+        },
+        "description": "Passe le statut de l'événement 2 de BROUILLON à PUBLIE (retourne 200 OK)."
+      },
+      "response": []
+    },
+    {
+      "name": "5. S'inscrire à un événement (POST)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"utilisateurId\": 10\n}"
+        },
+        "url": {
+          "raw": "{{gateway}}/event/api/events/1/registrations",
+          "host": [
+            "{{gateway}}"
+          ],
+          "path": [
+            "event",
+            "api",
+            "events",
+            "1",
+            "registrations"
+          ]
+        },
+        "description": "Inscrit l'utilisateur 10 à l'événement publié 1 (retourne 201 Created)."
+      },
+      "response": []
+    },
+    {
+      "name": "6. Vérifier le refus sans jeton (401)",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gateway}}/event/api/events/1/registrations",
+          "host": [
+            "{{gateway}}"
+          ],
+          "path": [
+            "event",
+            "api",
+            "events",
+            "1",
+            "registrations"
+          ]
+        },
+        "description": "Sans jeton, la requête est refusée (401 Unauthorized)."
+      },
+      "response": []
+    }
+  ]
+}

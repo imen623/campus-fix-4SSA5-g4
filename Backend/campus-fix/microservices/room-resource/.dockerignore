@@ -1,7 +1,6 @@
-target/
-.idea/
-*.iml
-.git/
-*.postman_collection.json
-
-.env
+**
+!Dockerfile
+!.dockerignore
+!target/
+target/**
+!target/room-resource-*.jar
