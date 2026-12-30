@@ -192,9 +192,10 @@ services:
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Definir RABBITMQ_PASSWORD dans .env}
       # Autoriser guest entre conteneurs pour cette demonstration.
       RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "+S 2:2 -rabbit loopback_users []"
+    # Ports hote distincts du RabbitMQ Windows (5672/15672).
     ports:
-      - "127.0.0.1:5672:5672"
-      - "127.0.0.1:15672:15672"
+      - "127.0.0.1:5673:5672"
+      - "127.0.0.1:15673:15672"
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:
