@@ -1,5 +1,6 @@
 package tn.esprit.campusfix.maintenance.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
@@ -19,6 +20,9 @@ public class TicketCommentaire {
 
     @ManyToOne
     @JoinColumn(name = "id_ticket")
+    @JsonIgnore
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Ticket ticket;
 
     @PrePersist

@@ -15,7 +15,7 @@
       <button id="gateway-logout" type="button">Déconnexion</button>
     </div>
   </header>
-  <p class="gateway-help">Les requêtes passent par la Gateway. Décochez l’envoi du jeton pour vérifier la réponse 401. Connectez-vous avec un rôle non autorisé pour vérifier la réponse 403.</p>
+  <p class="gateway-help">Toutes les routes sont affichées, quel que soit votre rôle. Les droits sont vérifiés lors de l’exécution : sur une route protégée, un rôle non autorisé renvoie 403 et l’absence de jeton renvoie 401. Gardez l’envoi du jeton activé pour vérifier le 403.</p>
   <p id="gateway-error" role="alert" hidden></p>
   <div id="swagger-ui"></div>
   <script src="/swagger-ui/swagger-ui-bundle.js"></script>

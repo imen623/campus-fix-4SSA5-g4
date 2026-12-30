@@ -8,7 +8,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import tn.esprit.campusfix.user.dto.TechnicienSummaryResponse;
 import tn.esprit.campusfix.user.entities.Profil;
+import tn.esprit.campusfix.user.entities.Role;
+import tn.esprit.campusfix.user.entities.StatutUtilisateur;
 import tn.esprit.campusfix.user.entities.Utilisateur;
 import tn.esprit.campusfix.user.exception.UserAlreadyExistsException;
 import tn.esprit.campusfix.user.exception.UserNotFoundException;
@@ -27,6 +30,14 @@ public class UserServiceImpl implements IUserService {
     public List<Utilisateur> retrieveAllUsers() {
         log.debug("Consultation de la liste des utilisateurs");
         return userRepository.findAll();
+    }
+
+    @Override
+    public List<TechnicienSummaryResponse> retrieveActiveTechnicians() {
+        return userRepository.findByRoleAndStatutOrderByPrenomAscNomAsc(Role.TECHNICIEN, StatutUtilisateur.ACTIF)
+                .stream().map(user -> new TechnicienSummaryResponse(
+                        user.getId(), user.getPrenom(), user.getNom(), user.getEmail()))
+                .toList();
     }
 
     @Override

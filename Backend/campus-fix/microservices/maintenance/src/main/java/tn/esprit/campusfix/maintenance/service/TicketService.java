@@ -8,7 +8,10 @@ import tn.esprit.campusfix.maintenance.messaging.TicketEventPublisher;
 import tn.esprit.campusfix.maintenance.repository.TicketCommentaireRepository;
 import tn.esprit.campusfix.maintenance.repository.TicketRepository;
 import lombok.RequiredArgsConstructor;
+import feign.FeignException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -41,6 +44,24 @@ public class TicketService {
 
     public List<Ticket> getAllTickets() {
         return ticketRepository.findAll();
+    }
+
+    public List<Ticket> getMyTickets(String authorization) {
+        final UserClient.CurrentUser currentUser;
+        try {
+            currentUser = userClient.getCurrentUser(authorization);
+        } catch (FeignException.NotFound exception) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                    "Aucun compte Campus Fix n'est lie a cette session Keycloak.", exception);
+        } catch (FeignException exception) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Le profil Campus Fix ne peut pas etre consulte actuellement.", exception);
+        }
+        if (currentUser == null || currentUser.id() == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Le service User a renvoye un profil sans identifiant.");
+        }
+        return ticketRepository.findByIdUserCreateur(currentUser.id());
     }
 
     public Ticket getTicketById(Long id) {

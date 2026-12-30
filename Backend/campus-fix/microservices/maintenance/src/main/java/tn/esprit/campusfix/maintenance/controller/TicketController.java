@@ -4,6 +4,7 @@ import tn.esprit.campusfix.maintenance.entity.Ticket;
 import tn.esprit.campusfix.maintenance.entity.TicketCommentaire;
 import tn.esprit.campusfix.maintenance.service.TicketService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -27,6 +28,13 @@ public class TicketController {
     @PreAuthorize("hasAnyRole('RESPONSABLE_MAINTENANCE', 'ADMIN', 'TECHNICIEN')")
     public ResponseEntity<List<Ticket>> listerTous() {
         return ResponseEntity.ok(ticketService.getAllTickets());
+    }
+
+    @GetMapping("/mine")
+    @PreAuthorize("hasAnyRole('ETUDIANT', 'RESPONSABLE_MAINTENANCE', 'ADMIN', 'TECHNICIEN')")
+    public ResponseEntity<List<Ticket>> listerMesTickets(
+            @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+        return ResponseEntity.ok(ticketService.getMyTickets(authorization));
     }
 
     @GetMapping("/{id}")

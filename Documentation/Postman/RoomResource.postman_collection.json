@@ -1,0 +1,93 @@
+{
+  "info": {
+    "name": "CampusFix - Room & Resource (direct + Gateway)",
+    "description": "Changer la variable baseUrl : {{direct}} = http://localhost:8086 ; {{gateway}} = http://localhost:8089/room-resource",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "direct", "value": "http://localhost:8086" },
+    { "key": "gateway", "value": "http://localhost:8089/room-resource" },
+    { "key": "baseUrl", "value": "http://localhost:8089/room-resource" },
+    { "key": "ressourceId", "value": "1" },
+    { "key": "reservationId", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "Ressources",
+      "item": [
+        {
+          "name": "Creer une ressource",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('201 Created', () => pm.response.to.have.status(201));",
+            "pm.collectionVariables.set('ressourceId', pm.response.json().id);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/ressources",
+            "body": { "mode": "raw", "raw": "{\n  \"nom\": \"Salle B12\",\n  \"type\": \"SALLE\",\n  \"categorie\": \"Salle de cours\",\n  \"description\": \"Salle equipee d'un projecteur\",\n  \"localisation\": \"Bloc B\",\n  \"capacite\": 40,\n  \"codeInventaire\": \"INV-B12-{{$randomInt}}\",\n  \"statut\": \"ACTIVE\"\n}" }
+          }
+        },
+        { "name": "Lister les ressources", "request": { "method": "GET", "url": "{{baseUrl}}/api/ressources" } },
+        { "name": "Filtrer (type=SALLE)", "request": { "method": "GET", "url": "{{baseUrl}}/api/ressources?type=SALLE" } },
+        { "name": "Consulter par id", "request": { "method": "GET", "url": "{{baseUrl}}/api/ressources/{{ressourceId}}" } },
+        {
+          "name": "Modifier une ressource",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/ressources/{{ressourceId}}",
+            "body": { "mode": "raw", "raw": "{\n  \"nom\": \"Salle B12 renovee\",\n  \"type\": \"SALLE\",\n  \"categorie\": \"Salle de cours\",\n  \"localisation\": \"Bloc B\",\n  \"capacite\": 45,\n  \"statut\": \"ACTIVE\"\n}" }
+          }
+        },
+        { "name": "Changer le statut", "request": { "method": "PATCH", "url": "{{baseUrl}}/api/ressources/{{ressourceId}}/statut?statut=EN_MAINTENANCE" } },
+        { "name": "Ressources disponibles", "request": { "method": "GET", "url": "{{baseUrl}}/api/ressources/disponibilite?debut=2027-06-10T09:00:00&fin=2027-06-10T11:00:00" } },
+        { "name": "Supprimer une ressource", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/ressources/{{ressourceId}}" } }
+      ]
+    },
+    {
+      "name": "Reservations",
+      "item": [
+        {
+          "name": "Creer une reservation",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('201 Created', () => pm.response.to.have.status(201));",
+            "pm.collectionVariables.set('reservationId', pm.response.json().id);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/reservations",
+            "body": { "mode": "raw", "raw": "{\n  \"dateDebut\": \"2027-06-10T09:00:00\",\n  \"dateFin\": \"2027-06-10T11:00:00\",\n  \"motif\": \"Cours de microservices\",\n  \"userId\": 1,\n  \"ressourceIds\": [{{ressourceId}}]\n}" }
+          }
+        },
+        { "name": "Lister les reservations", "request": { "method": "GET", "url": "{{baseUrl}}/api/reservations" } },
+        { "name": "Consulter par id", "request": { "method": "GET", "url": "{{baseUrl}}/api/reservations/{{reservationId}}" } },
+        { "name": "Reservations d'un utilisateur", "request": { "method": "GET", "url": "{{baseUrl}}/api/reservations/user/1" } },
+        {
+          "name": "Confirmer la reservation",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/reservations/{{reservationId}}/statut",
+            "body": { "mode": "raw", "raw": "{\n  \"statut\": \"CONFIRMEE\"\n}" }
+          }
+        },
+        {
+          "name": "Conflit (409 attendu apres confirmation)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('409 Conflict', () => pm.response.to.have.status(409));"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/reservations",
+            "body": { "mode": "raw", "raw": "{\n  \"dateDebut\": \"2027-06-10T10:00:00\",\n  \"dateFin\": \"2027-06-10T12:00:00\",\n  \"motif\": \"Creneau chevauchant\",\n  \"userId\": 2,\n  \"ressourceIds\": [{{ressourceId}}]\n}" }
+          }
+        },
+        { "name": "Verifier disponibilite", "request": { "method": "GET", "url": "{{baseUrl}}/api/reservations/disponibilite?ressourceId={{ressourceId}}&debut=2027-06-10T10:00:00&fin=2027-06-10T12:00:00" } },
+        { "name": "Annuler la reservation", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/reservations/{{reservationId}}" } }
+      ]
+    }
+  ]
+}

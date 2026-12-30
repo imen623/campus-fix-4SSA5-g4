@@ -1,6 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Calendar as CalendarIcon, Eye, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useCampus } from '../../context/CampusContext';
+import type { Ticket } from '../../types/campus';
+import { maintenanceApi } from '../../lib/maintenanceApi';
+import { ticketReference, toFrontendTicket } from '../../lib/maintenanceAdapter';
+import { listTechnicians, type TechnicianSummary } from '../../lib/userApi';
 import {
   ApiCode, ApiElementInspection, ApiInspection, ApiIntervention, ApiRapport,
   InspectionResult, InterventionBodies, InterventionEntity, InterventionResource,
@@ -47,9 +51,9 @@ type Detail = { resource: InterventionResource; entity: InterventionEntity };
 type Filter = { kind: 'technicien' | 'signalement'; id: number } | null;
 
 function initialValues(resource: InterventionResource, currentId: string, inspectionId?: number): FormValues {
-  if (resource === 'interventions') return { description: '', signalementId: '', equipementId: '', demandeurId: '', technicienAffecteId: currentId, datePlanifiee: '', dateDebut: '', dateFin: '', statut: 'PLANIFIEE' };
+  if (resource === 'interventions') return { description: '', signalementId: '', technicienAffecteId: currentId, datePlanifiee: '', dateDebut: '', dateFin: '', statut: 'PLANIFIEE' };
   if (resource === 'inspections') return { interventionId: '', dateInspection: '', description: '', resultat: 'A_VERIFIER' };
-  if (resource === 'rapports') return { interventionId: '', dateRapport: '', travauxEffectues: '', resultat: '', remarques: '' };
+  if (resource === 'rapports') return { interventionId: '', travauxEffectues: '', resultat: '', remarques: '' };
   if (resource === 'elements-inspection') return { inspectionId: inspectionId ? String(inspectionId) : '', elementId: '', codeId: '', valeur: '', conformite: 'true', remarque: '' };
   return resource === 'elements' ? { description: '' } : { valeur: '', description: '' };
 }
@@ -63,28 +67,32 @@ function entityValues(resource: InterventionResource, entity: InterventionEntity
   }
   return values;
 }
-function requestBody(resource: InterventionResource, f: FormValues, selfId: string, selfCreate: boolean): InterventionBodies[InterventionResource] {
+function requestBody(resource: InterventionResource, f: FormValues, selfId: string, selfCreate: boolean, ticket?: Ticket): InterventionBodies[InterventionResource] {
   if (resource === 'interventions') {
+    const signalementId = positiveId(f.signalementId, 'Ticket');
+    if (!ticket || ticket.id !== String(signalementId)) throw new Error('Sélectionnez un ticket Maintenance existant.');
+    if (!ticket.resourceId) throw new Error('Le ticket sélectionné doit être associé à une ressource pour planifier une intervention.');
+    if (!ticket.createurId) throw new Error('Le créateur du ticket sélectionné doit être renseigné.');
     const start = localDateTime(f.dateDebut, 'Début', false);
     const end = localDateTime(f.dateFin, 'Fin', false);
     const tech = selfCreate ? positiveId(selfId, 'Votre compte utilisateur') : f.technicienAffecteId ? positiveId(f.technicienAffecteId, 'Technicien') : null;
     if (start && end && end < start) throw new Error('La fin doit être postérieure ou égale au début.');
     if (!Object.hasOwn(STATUS, f.statut)) throw new Error('Statut invalide.');
     if (['EN_COURS', 'TERMINEE'].includes(f.statut) && !tech) throw new Error('Ce statut nécessite un technicien affecté.');
-    return { description: requiredText(f.description, 'Description'), signalementId: positiveId(f.signalementId, 'Signalement'), equipementId: positiveId(f.equipementId, 'Équipement'), demandeurId: positiveId(f.demandeurId, 'Demandeur'), technicienAffecteId: tech, datePlanifiee: localDateTime(f.datePlanifiee, 'Date planifiée')!, dateDebut: start, dateFin: end, statut: f.statut as InterventionStatus };
+    return { description: requiredText(f.description, 'Description'), signalementId, equipementId: positiveId(ticket.resourceId, 'Ressource du ticket'), demandeurId: positiveId(ticket.createurId, 'Créateur du ticket'), technicienAffecteId: tech, datePlanifiee: localDateTime(f.datePlanifiee, 'Date planifiée')!, dateDebut: start, dateFin: end, statut: f.statut as InterventionStatus };
   }
   if (resource === 'inspections') {
     if (!Object.hasOwn(RESULTS, f.resultat)) throw new Error('Résultat invalide.');
     return { dateInspection: localDateTime(f.dateInspection, 'Date d’inspection')!, description: requiredText(f.description, 'Description'), resultat: f.resultat as InspectionResult, intervention: { id: positiveId(f.interventionId, 'Intervention') } };
   }
-  if (resource === 'rapports') return { dateRapport: localDateTime(f.dateRapport, 'Date du rapport')!, travauxEffectues: requiredText(f.travauxEffectues, 'Travaux effectués'), resultat: requiredText(f.resultat, 'Résultat'), remarques: optionalText(f.remarques), intervention: { id: positiveId(f.interventionId, 'Intervention') } };
+  if (resource === 'rapports') return { travauxEffectues: requiredText(f.travauxEffectues, 'Travaux effectués'), resultat: requiredText(f.resultat, 'Résultat'), remarques: optionalText(f.remarques), intervention: { id: positiveId(f.interventionId, 'Intervention') } };
   if (resource === 'elements-inspection') return { valeur: requiredText(f.valeur, 'Valeur'), conformite: f.conformite === 'true', remarque: optionalText(f.remarque), inspection: { id: positiveId(f.inspectionId, 'Inspection') }, element: { id: positiveId(f.elementId, 'Élément') }, code: { id: positiveId(f.codeId, 'Code') } };
   if (resource === 'elements') return { description: requiredText(f.description, 'Description') };
   return { valeur: requiredText(f.valeur, 'Valeur du code', 255), description: requiredText(f.description, 'Description') };
 }
 
 export function InterventionsModule() {
-  const { currentUser, users, hasRole, showToast, refreshData, requestedTab, setRequestedTab, focusedRecordId, setFocusedRecordId } = useCampus();
+  const { currentUser, authSubject, users, tickets, setTickets, navigateToModule, hasRole, showToast, refreshData, requestedTab, setRequestedTab, focusedRecordId, setFocusedRecordId } = useCampus();
   const canManage = hasRole('ADMIN', 'RESPONSABLE_MAINTENANCE');
   const isTech = hasRole('TECHNICIEN');
   const canRead = canManage || isTech;
@@ -119,6 +127,35 @@ export function InterventionsModule() {
   const [remindersLoading, setRemindersLoading] = useState(false);
   const [remindersError, setRemindersError] = useState('');
   const [nextStatus, setNextStatus] = useState<InterventionStatus>('PLANIFIEE');
+  const [ticketsLoading, setTicketsLoading] = useState(true);
+  const [ticketsError, setTicketsError] = useState('');
+  const [technicians, setTechnicians] = useState<TechnicianSummary[]>([]);
+  const [techniciansLoading, setTechniciansLoading] = useState(true);
+  const [techniciansError, setTechniciansError] = useState('');
+
+  useEffect(() => {
+    if (!canRead) return;
+    const controller = new AbortController();
+    setTechniciansLoading(true); setTechniciansError('');
+    void listTechnicians(controller.signal).then(items => {
+      if (!controller.signal.aborted) setTechnicians(items);
+    }).catch(error => {
+      if (!controller.signal.aborted) { setTechnicians([]); setTechniciansError(errorText(error)); }
+    }).finally(() => { if (!controller.signal.aborted) setTechniciansLoading(false); });
+    return () => controller.abort();
+  }, [canRead, authSubject, revision]);
+
+  useEffect(() => {
+    if (!canRead) return;
+    const controller = new AbortController();
+    setTicketsLoading(true); setTicketsError('');
+    void maintenanceApi.getAllTickets(controller.signal).then(items => {
+      if (!controller.signal.aborted) setTickets(items.map(toFrontendTicket));
+    }).catch(error => {
+      if (!controller.signal.aborted) { setTickets([]); setTicketsError(errorText(error)); }
+    }).finally(() => { if (!controller.signal.aborted) setTicketsLoading(false); });
+    return () => controller.abort();
+  }, [canRead, revision, setTickets]);
 
   useEffect(() => {
     if (!canRead) return;
@@ -199,7 +236,19 @@ export function InterventionsModule() {
     }
   }, [requestedTab, focusedRecordId, canRead, setRequestedTab, setFocusedRecordId]);
 
-  const canEdit = (resource: InterventionResource) => canManage || (isTech && ['inspections', 'rapports', 'elements-inspection'].includes(resource));
+  const isCreator = (intervention?: ApiIntervention | null) =>
+    isTech && !!authSubject && intervention?.createurKeycloakId === authSubject;
+  const canEditIntervention = (intervention?: ApiIntervention | null) => canManage || isCreator(intervention);
+  const canChangeStatus = (intervention: ApiIntervention) => canManage || isCreator(intervention)
+    || (isTech && !!selfId && String(intervention.technicienAffecteId) === selfId);
+  const canEdit = (resource: InterventionResource, id?: number) => {
+    if (resource === 'interventions') {
+      const intervention = selectedIntervention?.id === id ? selectedIntervention
+        : data.interventions.find(item => item.id === id) || filteredData.find(item => item.id === id);
+      return canEditIntervention(intervention);
+    }
+    return canManage || (isTech && ['inspections', 'rapports', 'elements-inspection'].includes(resource));
+  };
   const canCreate = (resource: InterventionResource) => canManage || (isTech && !['elements', 'codes'].includes(resource));
   const create = (resource: InterventionResource, inspectionId?: number, interventionId?: number) => {
     if (!canCreate(resource)) return;
@@ -208,10 +257,13 @@ export function InterventionsModule() {
     setFormError(''); setEditor({ resource, values });
   };
   const edit = async (resource: InterventionResource, id: number) => {
-    if (!canEdit(resource)) return;
+    if (!canEdit(resource, id)) return;
     setBusy(true); setOperationError('');
     try {
       const entity = await interventionApi.get(resource, id);
+      if (resource === 'interventions' && !canEditIntervention(entity as ApiIntervention)) {
+        throw new Error('Vous pouvez modifier uniquement les interventions que vous avez créées.');
+      }
       setFormError(''); setEditor({ resource, id, values: entityValues(resource, entity) });
     } catch (error) { setOperationError(errorText(error)); }
     finally { setBusy(false); }
@@ -264,7 +316,9 @@ export function InterventionsModule() {
     if (!editor || busy) return;
     setBusy(true); setFormError('');
     try {
-      const body = requestBody(editor.resource, editor.values, selfId, !editor.id && isTech && !canManage);
+      if (editor.resource === 'interventions' && (ticketsLoading || ticketsError)) throw new Error(ticketsError || 'Veuillez attendre le chargement des tickets Maintenance.');
+      const body = requestBody(editor.resource, editor.values, selfId, !editor.id && isTech && !canManage,
+        tickets.find(ticket => ticket.id === editor.values.signalementId));
       if (editor.resource === 'rapports' && data.rapports.some(report => report.intervention.id === Number(editor.values.interventionId) && report.id !== editor.id)) throw new Error('Cette intervention possède déjà un rapport. Modifiez le rapport existant.');
       const result = editor.id ? await interventionApi.update(editor.resource, editor.id, body) : await interventionApi.create(editor.resource, body);
       setEditor(null); showToast('success', `${TITLES[editor.resource]} enregistré(e).`);
@@ -285,6 +339,7 @@ export function InterventionsModule() {
   };
   const changeStatus = async (takeCharge = false) => {
     if (!selectedIntervention || busy) return;
+    if (!takeCharge && !canChangeStatus(selectedIntervention)) return;
     setBusy(true); setOperationError('');
     try {
       if (takeCharge && !isTech) return;
@@ -296,20 +351,23 @@ export function InterventionsModule() {
 
   const userLabel = (id: number | null) => {
     if (!id) return 'Non affecté';
-    const user = users.find(value => String(value.id) === String(id));
+    const user = [currentUser, ...users].find(value => String(value.id) === String(id))
+      || technicians.find(value => value.id === id);
     return user ? `${user.prenom} ${user.nom} (#${id})` : `Utilisateur #${id}`;
   };
+  const ticketLabel = (id: number) => tickets.find(ticket => ticket.id === String(id))?.reference || ticketReference(id);
+  const ticketLink = (id: number) => <button type="button" className="font-mono text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap" onClick={() => navigateToModule('maintenance', undefined, String(id))}>{ticketLabel(id)}</button>;
   const actionButtons = (resource: InterventionResource, id: number) => (
     <div className="inline-flex items-center gap-1">
       <button type="button" title="Consulter" aria-label={`Consulter ${TITLES[resource]} ${id}`} className={iconButton} onClick={() => void openDetail(resource, id)} disabled={busy}><Eye className="w-4 h-4" /></button>
-      {canEdit(resource) && <button type="button" title="Modifier" aria-label={`Modifier ${TITLES[resource]} ${id}`} className={iconButton} onClick={() => void edit(resource, id)} disabled={busy}><Pencil className="w-4 h-4" /></button>}
+      {canEdit(resource, id) && <button type="button" title="Modifier" aria-label={`Modifier ${TITLES[resource]} ${id}`} className={iconButton} onClick={() => void edit(resource, id)} disabled={busy}><Pencil className="w-4 h-4" /></button>}
       {canManage && <button type="button" title="Supprimer" aria-label={`Supprimer ${TITLES[resource]} ${id}`} className={`${iconButton} hover:text-rose-600`} onClick={() => { setOperationError(''); setDeleting({ resource, id }); }} disabled={busy}><Trash2 className="w-4 h-4" /></button>}
     </div>
   );
   const errorBanner = (message: string) => <div role="alert" className="rounded-lg border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 p-3 text-sm text-rose-800 dark:text-rose-200">{message}</div>;
   const resourceState = (resource: InterventionResource) => loading[resource] ? <p role="status" className="text-sm text-slate-500 p-4">Chargement…</p> : errors[resource] ? errorBanner(errors[resource]!) : null;
   const source = filter ? filteredData : data.interventions;
-  const filtered = source.filter(item => (!statusFilter || item.statut === statusFilter) && (!search.trim() || `${item.id} ${item.description} ${item.signalementId} ${item.equipementId}`.toLowerCase().includes(search.trim().toLowerCase())));
+  const filtered = source.filter(item => (!statusFilter || item.statut === statusFilter) && (!search.trim() || `${item.id} ${item.description} ${ticketLabel(item.signalementId)}`.toLowerCase().includes(search.trim().toLowerCase())));
   const safePage = Math.min(page, Math.max(1, Math.ceil(filtered.length / 6)));
   const closeDetail = () => { ++detailSequence.current; setDetail(null); setDetailLoading(false); };
   const closePreview = () => { ++detailSequence.current; setPreview(null); setDetailLoading(false); };
@@ -323,12 +381,14 @@ export function InterventionsModule() {
         <button type="button" className={button} onClick={() => void refreshVisible()} disabled={busy || detailLoading || Object.values(loading).some(Boolean)}><RefreshCw className="w-4 h-4" />Actualiser</button>
       </div>
       {operationError && errorBanner(operationError)}
+      {ticketsError && errorBanner('Tickets Maintenance : ' + ticketsError)}
+      {techniciansError && errorBanner('Techniciens : ' + techniciansError)}
       {detailLoading && <p role="status" className="text-sm text-slate-500">Chargement de la fiche…</p>}
       {activeTab === 'list' && selectedIntervention && (
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <button type="button" className={button} onClick={closeDetail}><ArrowLeft className="w-4 h-4" />Retour aux interventions</button>
-            {canManage && <button type="button" className={button} disabled={busy} onClick={() => void edit('interventions', selectedIntervention.id)}><Pencil className="w-4 h-4" />Modifier l’intervention</button>}
+            {canEditIntervention(selectedIntervention) && <button type="button" className={button} disabled={busy} onClick={() => void edit('interventions', selectedIntervention.id)}><Pencil className="w-4 h-4" />Modifier l’intervention</button>}
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-8 space-y-6">
@@ -342,8 +402,8 @@ export function InterventionsModule() {
                 <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
                   <h3 className="font-semibold text-sm">Mettre à jour le statut</h3>
                   <div className="flex flex-wrap gap-2">
-                    <select className={`${inputCls} sm:!w-auto`} aria-label="Nouveau statut" value={nextStatus} onChange={event => setNextStatus(event.target.value as InterventionStatus)}>{Object.entries(STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
-                    <button type="button" className={primary} disabled={busy || nextStatus === selectedIntervention.statut || (!selectedIntervention.technicienAffecteId && ['EN_COURS', 'TERMINEE'].includes(nextStatus))} onClick={() => void changeStatus()}>Appliquer le statut</button>
+                    <select className={`${inputCls} sm:!w-auto`} aria-label="Nouveau statut" value={nextStatus} disabled={busy || !canChangeStatus(selectedIntervention)} onChange={event => setNextStatus(event.target.value as InterventionStatus)}>{Object.entries(STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+                    <button type="button" className={primary} disabled={busy || !canChangeStatus(selectedIntervention) || nextStatus === selectedIntervention.statut || (!selectedIntervention.technicienAffecteId && ['EN_COURS', 'TERMINEE'].includes(nextStatus))} onClick={() => void changeStatus()}>Appliquer le statut</button>
                   </div>
                   <p className="text-xs text-slate-500">Le changement de statut conserve les dates saisies. Les statuts En cours et Terminée nécessitent un technicien.</p>
                   {isTech && selectedIntervention.statut === 'PLANIFIEE' && (!selectedIntervention.technicienAffecteId || String(selectedIntervention.technicienAffecteId) === selfId) && <button type="button" className={primary} disabled={busy || !selfId} onClick={() => void changeStatus(true)}>Prendre en charge avec mon compte</button>}
@@ -362,8 +422,7 @@ export function InterventionsModule() {
             <aside className="lg:col-span-4 space-y-6">
               <section className={`${panel} p-6 space-y-4 text-sm`}>
                 <h3 className="font-display font-semibold">Intervenants et liens</h3>
-                <div><p className="text-xs text-slate-500">Signalement externe</p><p>Signalement #{selectedIntervention.signalementId}</p></div>
-                <div><p className="text-xs text-slate-500">Équipement externe</p><p>Équipement #{selectedIntervention.equipementId}</p></div>
+                <div><p className="text-xs text-slate-500">Signalement (ticket Maintenance)</p>{ticketLink(selectedIntervention.signalementId)}</div>
                 <div><p className="text-xs text-slate-500">Demandeur</p><p>{userLabel(selectedIntervention.demandeurId)}</p></div>
                 <div><p className="text-xs text-slate-500">Technicien affecté</p><p>{userLabel(selectedIntervention.technicienAffecteId)}</p>{techLoading && <p role="status" className="text-xs text-slate-500">Chargement de la fiche technicien…</p>}{tech && <div className="mt-1"><p>{tech.prenom} {tech.nom}</p><a className="text-blue-700 dark:text-blue-400 break-all" href={`mailto:${tech.email}`}>{tech.email}</a></div>}{techError && errorBanner(techError)}</div>
                 {selectedIntervention.dateCreation && <div><p className="text-xs text-slate-500">Création</p><p>{dateLabel(selectedIntervention.dateCreation)}</p></div>}
@@ -377,22 +436,30 @@ export function InterventionsModule() {
       {(activeTab === 'list' && !selectedIntervention || activeTab === 'planning') && (
         <div className={`${panel} p-4 space-y-3`}>
           <div className="flex flex-wrap gap-3 items-center">
-            <SearchInput value={search} onChange={value => { setSearch(value); setPage(1); }} placeholder="Rechercher par ID, description, signalement, équipement…" />
+            <SearchInput value={search} onChange={value => { setSearch(value); setPage(1); }} placeholder="Rechercher par référence, description ou ticket…" />
             <SelectFilter label="Tous les statuts" value={statusFilter} onChange={value => { setStatusFilter(value); setPage(1); }} options={Object.entries(STATUS).map(([value, label]) => ({ value, label }))} />
-            <button type="button" className={primary} disabled={busy || (isTech && !canManage && !selfId)} onClick={() => create('interventions')}><Plus className="w-4 h-4" />Ajouter une intervention</button>
+            <button type="button" className={primary} disabled={busy || ticketsLoading || !!ticketsError || (isTech && !canManage && !selfId)} onClick={() => create('interventions')}><Plus className="w-4 h-4" />Ajouter une intervention</button>
           </div>
           <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
             event.preventDefault();
             try { setFilter({ kind: filterKind, id: positiveId(filterId, 'Filtre') }); setPage(1); setOperationError(''); }
             catch (error) { setOperationError(errorText(error)); }
           }}>
-            <Field label="Filtre serveur"><select className={inputCls} value={filterKind} onChange={event => setFilterKind(event.target.value as 'technicien' | 'signalement')}><option value="technicien">Par technicien</option><option value="signalement">Par signalement</option></select></Field>
-            <Field label="Identifiant"><input type="number" min="1" step="1" required className={inputCls} value={filterId} onChange={event => setFilterId(event.target.value)} /></Field>
+            <Field label="Filtrer par"><select className={inputCls} value={filterKind} onChange={event => { setFilterKind(event.target.value as 'technicien' | 'signalement'); setFilterId(''); }}><option value="technicien">Technicien</option><option value="signalement">Signalement (ticket)</option></select></Field>
+            {filterKind === 'signalement' ? (
+              <Field label="Ticket" required><select required className={inputCls} value={filterId} disabled={ticketsLoading || !!ticketsError} onChange={event => setFilterId(event.target.value)}>
+                <option value="">Sélectionner un ticket…</option>
+                {tickets.map(ticket => <option key={ticket.id} value={ticket.id}>{ticket.reference} — {ticket.titre}</option>)}
+              </select></Field>
+            ) : <Field label="Technicien"><select required className={inputCls} value={filterId} disabled={techniciansLoading || !!techniciansError} onChange={event => setFilterId(event.target.value)}>
+              <option value="">Sélectionner un technicien…</option>
+              {technicians.map(technician => <option key={technician.id} value={technician.id}>{technician.prenom} {technician.nom}</option>)}
+            </select></Field>}
             <button type="submit" className={button} disabled={filterLoading}>Filtrer</button>
             {isTech && selfId && <button type="button" className={button} onClick={() => { setFilterKind('technicien'); setFilterId(selfId); setFilter({ kind: 'technicien', id: Number(selfId) }); setPage(1); }}>Mes interventions</button>}
             {filter && <button type="button" className={button} onClick={() => { setFilter(null); setFilterId(''); setFilterError(''); setPage(1); }}>Afficher toutes</button>}
           </form>
-          {filter && <p className="text-xs text-slate-500">Résultats du service : {filter.kind === 'technicien' ? 'technicien' : 'signalement'} #{filter.id}.</p>}
+          {filter && <p className="text-xs text-slate-500">Résultats : {filter.kind === 'technicien' ? `technicien #${filter.id}` : ticketLabel(filter.id)}.</p>}
           {isTech && !canManage && !selfId && <p className="text-sm text-amber-700 dark:text-amber-400">Votre connexion doit être liée à un utilisateur métier pour créer ou prendre en charge une intervention.</p>}
         </div>
       )}
@@ -402,16 +469,16 @@ export function InterventionsModule() {
         (filter ? filterError : errors.interventions) ? errorBanner((filter ? filterError : errors.interventions)!) :
         filtered.length === 0 ? <EmptyState title="Aucune intervention trouvée" description="Aucune intervention ne correspond à vos critères actuels." /> :
         <div className="space-y-4">
-          <div className={`${panel} overflow-x-auto`}><table className="w-full text-left text-sm"><thead className="bg-slate-50 dark:bg-slate-800/70 text-xs text-slate-600 dark:text-slate-300"><tr>{['Référence', 'Description', 'Signalement', 'Équipement', 'Technicien', 'Date planifiée', 'Statut', 'Actions'].map(label => <th key={label} className="p-4 whitespace-nowrap">{label}</th>)}</tr></thead><tbody className="divide-y divide-slate-100 dark:divide-slate-800">{filtered.slice((safePage - 1) * 6, safePage * 6).map(item => <tr key={item.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50"><td className="p-4 font-mono">#{item.id}</td><td className="p-4 max-w-xs"><p className="line-clamp-2">{item.description}</p></td><td className="p-4">#{item.signalementId}</td><td className="p-4">#{item.equipementId}</td><td className="p-4 whitespace-nowrap">{userLabel(item.technicienAffecteId)}</td><td className="p-4 whitespace-nowrap tabular-nums">{dateLabel(item.datePlanifiee)}</td><td className="p-4"><StatusBadge label={STATUS[item.statut]} /></td><td className="p-4 whitespace-nowrap">{actionButtons('interventions', item.id)}</td></tr>)}</tbody></table></div>
+          <div className={`${panel} overflow-x-auto`}><table className="w-full text-left text-sm"><thead className="bg-slate-50 dark:bg-slate-800/70 text-xs text-slate-600 dark:text-slate-300"><tr>{['Référence', 'Description', 'Signalement', 'Technicien', 'Date planifiée', 'Statut', 'Actions'].map(label => <th key={label} className="p-4 whitespace-nowrap">{label}</th>)}</tr></thead><tbody className="divide-y divide-slate-100 dark:divide-slate-800">{filtered.slice((safePage - 1) * 6, safePage * 6).map(item => <tr key={item.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50"><td className="p-4 font-mono">#{item.id}</td><td className="p-4 max-w-xs"><p className="line-clamp-2">{item.description}</p></td><td className="p-4">{ticketLink(item.signalementId)}</td><td className="p-4 whitespace-nowrap">{userLabel(item.technicienAffecteId)}</td><td className="p-4 whitespace-nowrap tabular-nums">{dateLabel(item.datePlanifiee)}</td><td className="p-4"><StatusBadge label={STATUS[item.statut]} /></td><td className="p-4 whitespace-nowrap">{actionButtons('interventions', item.id)}</td></tr>)}</tbody></table></div>
           <Pagination currentPage={safePage} totalItems={filtered.length} pageSize={6} onPageChange={setPage} />
         </div>
       )}
 
       {activeTab === 'planning' && (
         <div className="space-y-6">
-          {isTech && <section className={`${panel} p-5 space-y-4`}><h2 className="font-display text-lg font-semibold">Mes rappels</h2>{remindersLoading ? <p role="status" className="text-sm text-slate-500">Chargement des rappels…</p> : remindersError ? errorBanner(remindersError) : rappels && <><p className="text-xs text-slate-500">Technicien #{rappels.technicienId} · Consultation {dateLabel(rappels.dateConsultation)} · Heure de Tunis</p><div className="grid md:grid-cols-2 gap-4">{([{ label: 'En retard', items: rappels.enRetard }, { label: 'Aujourd’hui', items: rappels.aujourdhui }]).map(group => <div key={group.label} className="rounded-lg border border-slate-200 dark:border-slate-700 p-4"><h3 className="font-semibold text-sm">{group.label} ({group.items.length})</h3>{group.items.length === 0 && <p className="mt-2 text-sm text-slate-500">Aucun rappel.</p>}{group.items.map(item => <button type="button" key={item.interventionId} onClick={() => void openDetail('interventions', item.interventionId)} className="block w-full text-left border-t border-slate-100 dark:border-slate-800 mt-3 pt-3"><p className="text-xs text-slate-500">#{item.interventionId} · {dateLabel(item.datePlanifiee)} · Signalement #{item.signalementId}</p><p className="text-sm text-blue-700 dark:text-blue-400">{item.description}</p></button>)}</div>)}</div></>}</section>}
+          {isTech && <section className={`${panel} p-5 space-y-4`}><h2 className="font-display text-lg font-semibold">Mes rappels</h2>{remindersLoading ? <p role="status" className="text-sm text-slate-500">Chargement des rappels…</p> : remindersError ? errorBanner(remindersError) : rappels && <><p className="text-xs text-slate-500">Technicien #{rappels.technicienId} · Consultation {dateLabel(rappels.dateConsultation)} · Heure de Tunis</p><div className="grid md:grid-cols-2 gap-4">{([{ label: 'En retard', items: rappels.enRetard }, { label: 'Aujourd’hui', items: rappels.aujourdhui }]).map(group => <div key={group.label} className="rounded-lg border border-slate-200 dark:border-slate-700 p-4"><h3 className="font-semibold text-sm">{group.label} ({group.items.length})</h3>{group.items.length === 0 && <p className="mt-2 text-sm text-slate-500">Aucun rappel.</p>}{group.items.map(item => <button type="button" key={item.interventionId} onClick={() => void openDetail('interventions', item.interventionId)} className="block w-full text-left border-t border-slate-100 dark:border-slate-800 mt-3 pt-3"><p className="text-xs text-slate-500">#{item.interventionId} · {dateLabel(item.datePlanifiee)} · {ticketLabel(item.signalementId)}</p><p className="text-sm text-blue-700 dark:text-blue-400">{item.description}</p></button>)}</div>)}</div></>}</section>}
           <section className={`${panel} p-5 space-y-4`}><h2 className="font-display text-lg font-semibold inline-flex items-center gap-2"><CalendarIcon className="w-5 h-5" />Planning des interventions</h2>
-            {(filter ? filterLoading : loading.interventions) ? <p role="status" className="text-sm text-slate-500">Chargement…</p> : (filter ? filterError : errors.interventions) ? errorBanner((filter ? filterError : errors.interventions)!) : filtered.length === 0 ? <p className="text-sm text-slate-500">Aucune intervention à afficher.</p> : <div className="space-y-3">{[...filtered].sort((a, b) => a.datePlanifiee.localeCompare(b.datePlanifiee)).map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-4 border-b last:border-0 border-slate-100 dark:border-slate-800 py-3"><div><p className="text-xs text-slate-500 tabular-nums">{dateLabel(item.datePlanifiee)} · {userLabel(item.technicienAffecteId)}</p><button type="button" className="text-sm text-blue-700 dark:text-blue-400 text-left mt-1" onClick={() => void openDetail('interventions', item.id)}>#{item.id} — {item.description}</button></div><StatusBadge label={STATUS[item.statut]} /></div>)}</div>}
+            {(filter ? filterLoading : loading.interventions) ? <p role="status" className="text-sm text-slate-500">Chargement…</p> : (filter ? filterError : errors.interventions) ? errorBanner((filter ? filterError : errors.interventions)!) : filtered.length === 0 ? <p className="text-sm text-slate-500">Aucune intervention à afficher.</p> : <div className="space-y-3">{[...filtered].sort((a, b) => a.datePlanifiee.localeCompare(b.datePlanifiee)).map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-4 border-b last:border-0 border-slate-100 dark:border-slate-800 py-3"><div><p className="text-xs text-slate-500 tabular-nums">{dateLabel(item.datePlanifiee)} · {ticketLabel(item.signalementId)} · {userLabel(item.technicienAffecteId)}</p><button type="button" className="text-sm text-blue-700 dark:text-blue-400 text-left mt-1" onClick={() => void openDetail('interventions', item.id)}>#{item.id} — {item.description}</button></div><StatusBadge label={STATUS[item.statut]} /></div>)}</div>}
           </section>
         </div>
       )}
@@ -430,9 +497,17 @@ export function InterventionsModule() {
       <Modal open={!!editor} onClose={() => { if (!busy) setEditor(null); }} title={editor ? `${editor.id ? 'Modifier' : 'Créer'} — ${TITLES[editor.resource]}` : ''} maxWidth="max-w-2xl">
         {editor && (() => {
           const f = editor.values;
+          const selectedTicket = tickets.find(ticket => ticket.id === f.signalementId);
+          const changeTicket = (id: string) => {
+            const chosen = tickets.find(ticket => ticket.id === id);
+            setEditor(previous => previous ? { ...previous, values: {
+              ...previous.values, signalementId: id,
+              description: previous.values.description || chosen?.description || '',
+              technicienAffecteId: previous.values.technicienAffecteId || chosen?.technicienId || '',
+            } } : previous);
+          };
           const change = (key: string, value: string) => setEditor(previous => previous ? { ...previous, values: { ...previous.values, [key]: value } } : previous);
           const text = (key: string, label: string, required = true, multiline = false, maxLength = 2000) => <Field label={label} required={required}>{multiline ? <textarea rows={3} required={required} maxLength={maxLength} className={inputCls} value={f[key] || ''} onChange={event => change(key, event.target.value)} /> : <input type="text" required={required} maxLength={maxLength} className={inputCls} value={f[key] || ''} onChange={event => change(key, event.target.value)} />}</Field>;
-          const idField = (key: string, label: string, required = true, disabled = false) => <Field label={label} required={required}><input type="number" min="1" step="1" required={required} disabled={disabled} className={`${inputCls} disabled:opacity-60`} value={f[key] || ''} onChange={event => change(key, event.target.value)} /></Field>;
           const dateField = (key: string, label: string, required = true) => <Field label={label} required={required}><input type="datetime-local" step="1" required={required} className={inputCls} value={f[key] || ''} onChange={event => change(key, event.target.value)} /></Field>;
           const reference = (key: string, label: string, resource: 'interventions' | 'inspections' | 'elements' | 'codes') => <Field label={label} required><select required className={inputCls} value={f[key] || ''} onChange={event => change(key, event.target.value)}><option value="">Sélectionner…</option>{data[resource].map(item => <option key={item.id} value={item.id}>#{item.id} — {'valeur' in item ? `${item.valeur} — ` : ''}{item.description}</option>)}</select>{loading[resource] && <span className="text-xs text-slate-500">Chargement des choix…</span>}{errors[resource] && <span role="alert" className="text-xs text-rose-600">{errors[resource]}</span>}{!loading[resource] && !errors[resource] && data[resource].length === 0 && <span className="text-xs text-amber-700 dark:text-amber-400">Aucun enregistrement disponible.</span>}</Field>;
           return <form onSubmit={save} className="space-y-4">
@@ -440,8 +515,35 @@ export function InterventionsModule() {
             <fieldset disabled={busy} className="space-y-4 disabled:opacity-60">
               {editor.resource === 'interventions' && <>
                 {text('description', 'Description', true, true)}
-                <div className="grid sm:grid-cols-2 gap-4">{idField('signalementId', 'ID du signalement externe')}{idField('equipementId', 'ID de l’équipement externe')}{idField('demandeurId', 'ID utilisateur du demandeur')}{idField('technicienAffecteId', isTech && !canManage ? 'Votre ID utilisateur technicien' : 'ID utilisateur du technicien', isTech && !canManage, isTech && !canManage)}</div>
-                <p className="text-xs text-slate-500">Les identifiants de signalement et d’équipement proviennent des services correspondants. Les dates sont des heures locales du campus.</p>
+                <Field label="Signalement (ticket Maintenance)" required>
+                  <select required className={inputCls} value={f.signalementId || ''} disabled={ticketsLoading || !!ticketsError} onChange={event => changeTicket(event.target.value)}>
+                    <option value="">Sélectionner un ticket…</option>
+                    {tickets.map(ticket => <option key={ticket.id} value={ticket.id}>{ticket.reference} — {ticket.titre}</option>)}
+                  </select>
+                  {ticketsLoading && <p role="status" className="text-xs text-slate-500">Chargement des tickets Maintenance…</p>}
+                  {ticketsError && errorBanner(ticketsError)}
+                  {!ticketsLoading && !ticketsError && tickets.length === 0 && <p className="text-xs text-amber-700 dark:text-amber-400">Créez d’abord un ticket dans Maintenance.</p>}
+                  {!ticketsLoading && !ticketsError && f.signalementId && !selectedTicket && <p role="alert" className="text-xs text-rose-600">Le ticket associé est introuvable. Sélectionnez un ticket existant.</p>}
+                </Field>
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <Field label="Demandeur"><p className="py-2 text-sm">{selectedTicket ? userLabel(Number(selectedTicket.createurId)) : 'Sélectionnez un ticket.'}</p></Field>
+                  <Field label="Technicien affecté" required={['EN_COURS', 'TERMINEE'].includes(f.statut) || (!editor.id && isTech && !canManage)}>
+                    <select className={`${inputCls} disabled:opacity-60`} value={f.technicienAffecteId || ''}
+                      required={['EN_COURS', 'TERMINEE'].includes(f.statut) || (!editor.id && isTech && !canManage)}
+                      disabled={techniciansLoading || !!techniciansError || (isTech && !canManage)}
+                      onChange={event => change('technicienAffecteId', event.target.value)}>
+                      <option value="">Non affecté</option>
+                      {f.technicienAffecteId && !technicians.some(technician => String(technician.id) === f.technicienAffecteId) &&
+                        <option value={f.technicienAffecteId}>{userLabel(Number(f.technicienAffecteId))} (indisponible)</option>}
+                      {technicians.map(technician => <option key={technician.id} value={technician.id}>{technician.prenom} {technician.nom} — {technician.email}</option>)}
+                    </select>
+                    {techniciansLoading && <p role="status" className="text-xs text-slate-500">Chargement des techniciens…</p>}
+                    {techniciansError && <><p role="alert" className="text-xs text-rose-600">{techniciansError}</p><button type="button" className="text-xs text-blue-700 dark:text-blue-400 underline" onClick={() => setRevision(value => value + 1)}>Réessayer</button></>}
+                    {!techniciansLoading && !techniciansError && !technicians.length && <p className="text-xs text-amber-700 dark:text-amber-400">Aucun technicien actif disponible.</p>}
+                    {isTech && !canManage && <p className="text-xs text-slate-500">Votre compte est affecté à la création. La réaffectation est gérée par un responsable.</p>}
+                  </Field>
+                </div>
+                <p className="text-xs text-slate-500">Le demandeur est repris du ticket sélectionné. Les dates sont des heures locales du campus.</p>
                 <Field label="Statut" required><select className={inputCls} value={f.statut} onChange={event => change('statut', event.target.value)}>{Object.entries(STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
                 <div className="grid sm:grid-cols-3 gap-4">{dateField('datePlanifiee', 'Date planifiée')}{dateField('dateDebut', 'Début', false)}{dateField('dateFin', 'Fin', false)}</div>
               </>}
@@ -453,7 +555,8 @@ export function InterventionsModule() {
               {editor.resource === 'rapports' && <>
                 {reference('interventionId', 'Intervention associée', 'interventions')}
                 <p className="text-xs text-slate-500">Chaque intervention possède au plus un rapport. Le service vérifie les doublons.</p>
-                {dateField('dateRapport', 'Date du rapport')}{text('travauxEffectues', 'Travaux effectués', true, true)}{text('resultat', 'Résultat', true, true)}{text('remarques', 'Remarques', false, true)}
+                <p className="text-xs text-slate-500">La date du rapport correspond automatiquement à sa création.</p>
+                {text('travauxEffectues', 'Travaux effectués', true, true)}{text('resultat', 'Résultat', true, true)}{text('remarques', 'Remarques', false, true)}
               </>}
               {editor.resource === 'elements-inspection' && <>
                 {reference('inspectionId', 'Inspection associée', 'inspections')}

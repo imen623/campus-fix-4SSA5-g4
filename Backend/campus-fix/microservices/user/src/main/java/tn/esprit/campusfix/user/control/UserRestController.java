@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+import tn.esprit.campusfix.user.dto.TechnicienSummaryResponse;
 import tn.esprit.campusfix.user.entities.Utilisateur;
 import tn.esprit.campusfix.user.service.IUserService;
 
@@ -37,6 +38,13 @@ public class UserRestController {
     @Operation(summary = "Lister les utilisateurs")
     public List<Utilisateur> retrieveAllUsers() {
         return userService.retrieveAllUsers();
+    }
+
+    @GetMapping("/techniciens")
+    @PreAuthorize("hasAnyRole('ADMIN','RESPONSABLE_MAINTENANCE','TECHNICIEN')")
+    @Operation(summary = "Lister les techniciens actifs pour une affectation")
+    public List<TechnicienSummaryResponse> retrieveActiveTechnicians() {
+        return userService.retrieveActiveTechnicians();
     }
 
     @GetMapping("/me")

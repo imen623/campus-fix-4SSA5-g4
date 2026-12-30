@@ -36,6 +36,13 @@ export interface UserRequest {
   profil: Omit<BackendProfil, 'id'> | null;
 }
 
+export interface TechnicianSummary {
+  id: number;
+  prenom: string;
+  nom: string;
+  email: string;
+}
+
 const STATUS_LABELS: Record<BackendUserStatus, UserStatus> = {
   ACTIF: 'Actif',
   INACTIF: 'Inactif',
@@ -70,6 +77,8 @@ function userPath(id: number | string): string {
 
 export const getCurrentUser = (): Promise<BackendUser> => apiRequest('/user/users/me');
 export const listUsers = (): Promise<BackendUser[]> => apiRequest('/user/users');
+export const listTechnicians = (signal?: AbortSignal): Promise<TechnicianSummary[]> =>
+  apiRequest('/user/users/techniciens', { signal });
 export const getUser = (id: number | string): Promise<BackendUser> => apiRequest(userPath(id));
 export const createUser = (body: UserRequest): Promise<BackendUser> =>
   apiRequest('/user/users', { method: 'POST', body });

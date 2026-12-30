@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, MessageSquare, Plus, UserCheck } from 'lucide-react';
 
 import { useCampus } from '../../context/CampusContext';
 import { Ticket, TicketCategory, TicketPriority, TicketStatus } from '../../types/campus';
-import { maintenanceApi } from '../../lib/maintenanceApi';
-import { toFrontendTicket } from '../../lib/maintenanceAdapter';
+import { maintenanceApi, type BackendTicket } from '../../lib/maintenanceApi';
+import { toFrontendComment, toFrontendTicket } from '../../lib/maintenanceAdapter';
+import { parsePositiveInteger, roomResourceApi } from '../../lib/roomResourceApi';
+import { getUser, toUserView } from '../../lib/userApi';
 import {
     EmptyState,
     Field,
@@ -19,16 +21,16 @@ import {
 
 const CATEGORIES: TicketCategory[] = ['Réseau', 'Équipement', 'Électricité', 'Plomberie'];
 const PRIORITIES: TicketPriority[] = ['Faible', 'Moyenne', 'Élevée', 'Urgente'];
-const STATUSES: TicketStatus[] = ['Ouvert', 'Affecté', 'En cours', 'Résolu', 'Fermé'];
+const STATUSES: TicketStatus[] = ['Ouvert', 'Affecté', 'En cours', 'Résolu', 'Fermé', 'Annulé'];
 
-const CATEGORIE_TO_BACKEND: Record<TicketCategory, string> = {
+const CATEGORIE_TO_BACKEND: Record<TicketCategory, BackendTicket['categorie']> = {
     'Réseau': 'RESEAU',
     'Équipement': 'EQUIPEMENT',
     'Électricité': 'ELECTRICITE',
     'Plomberie': 'PLOMBERIE',
 };
 
-const PRIORITE_TO_BACKEND: Record<TicketPriority, string> = {
+const PRIORITE_TO_BACKEND: Record<TicketPriority, BackendTicket['priorite']> = {
     'Faible': 'FAIBLE',
     'Moyenne': 'MOYENNE',
     'Élevée': 'ELEVEE',
@@ -38,11 +40,17 @@ const PRIORITE_TO_BACKEND: Record<TicketPriority, string> = {
 export function MaintenanceModule() {
     const {
         currentUser,
+        authSubject,
+        hasRole,
         users,
+        setUsers,
         resources,
+        setResources,
         tickets,
         setTickets,
         interventions,
+        dataLoading,
+        dataErrors,
         getUserName,
         getResourceName,
         showToast,
@@ -56,59 +64,107 @@ export function MaintenanceModule() {
     // ===== État API =====
     const [loading, setLoading] = useState(true);
     const [apiError, setApiError] = useState<string | null>(null);
+    const [resourceError, setResourceError] = useState<string | null>(null);
+    const [saving, setSaving] = useState(false);
 
-    const role = currentUser.role;
-    const isManager = role === 'RESPONSABLE_MAINTENANCE' || role === 'ADMIN';
-    const isTech = role === 'TECHNICIEN';
+    const isManager = hasRole('RESPONSABLE_MAINTENANCE', 'ADMIN');
+    const isTech = hasRole('TECHNICIEN');
+    const canCreateTicket = hasRole('ETUDIANT', 'RESPONSABLE_MAINTENANCE', 'ADMIN');
+    const hasLinkedProfile = Number.isSafeInteger(Number(currentUser.id)) && Number(currentUser.id) > 0;
+    const defaultTab = isManager ? 'manage' : isTech ? 'assigned' : 'mine';
 
-    const getDefaultTab = () => {
-        if (isManager) return 'manage';
-        if (isTech) return 'assigned';
-        return 'mine';
-    };
-
-    const [activeTab, setActiveTab] = useState<string>(getDefaultTab());
+    const [activeTab, setActiveTab] = useState<string>(defaultTab);
     const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
     const [createOpen, setCreateOpen] = useState(false);
 
     useEffect(() => {
-        setActiveTab(getDefaultTab());
+        setActiveTab(defaultTab);
         setSelectedTicketId(null);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [role]);
+        setCreateOpen(false);
+    }, [defaultTab, authSubject]);
 
     useEffect(() => {
         if (requestedTab === 'create') {
-            setCreateOpen(true);
+            if (canCreateTicket) setCreateOpen(true);
             setRequestedTab(null);
         } else if (requestedTab) {
-            setActiveTab(requestedTab);
+            if (requestedTab === 'mine' || (requestedTab === 'manage' && isManager) ||
+                (requestedTab === 'assigned' && isTech)) setActiveTab(requestedTab);
             setRequestedTab(null);
         }
         if (focusedRecordId) {
             setSelectedTicketId(focusedRecordId);
             setFocusedRecordId(null);
         }
-    }, [requestedTab, focusedRecordId, setRequestedTab, setFocusedRecordId]);
+    }, [requestedTab, focusedRecordId, setRequestedTab, setFocusedRecordId, canCreateTicket, isManager, isTech]);
 
     // ===== Chargement des tickets depuis l'API =====
-    const chargerTickets = async () => {
+    const chargerTickets = useCallback(async (signal?: AbortSignal) => {
         try {
             setLoading(true);
-            const backendTickets = await maintenanceApi.getAllTickets();
+            const backendTickets = isManager || isTech
+                ? await maintenanceApi.getAllTickets(signal)
+                : await maintenanceApi.getMyTickets(signal);
+            if (signal?.aborted) return;
             setTickets(backendTickets.map(toFrontendTicket));
             setApiError(null);
         } catch (e) {
-            setApiError(e instanceof Error ? e.message : 'Erreur de chargement');
+            if (!signal?.aborted) setApiError(e instanceof Error ? e.message : 'Erreur de chargement');
         } finally {
-            setLoading(false);
+            if (!signal?.aborted) setLoading(false);
         }
-    };
+    }, [isManager, isTech, setTickets]);
 
     useEffect(() => {
-        chargerTickets();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+        const controller = new AbortController();
+        setTickets([]);
+        void chargerTickets(controller.signal);
+        return () => controller.abort();
+    }, [chargerTickets, authSubject, setTickets]);
+
+    const chargerResources = useCallback(async (signal?: AbortSignal) => {
+        try {
+            const result = await roomResourceApi.listRessources(undefined, signal);
+            if (signal?.aborted) return;
+            setResources(result.map((resource) => ({
+                id: String(resource.id), codeInventaire: resource.codeInventaire || '', nom: resource.nom,
+                type: resource.type === 'SALLE' ? 'Salle' : 'Équipement', categorie: resource.categorie,
+                description: resource.description || '', localisation: resource.localisation,
+                capacite: resource.capacite ?? 0,
+                statut: resource.statut === 'ACTIVE' ? 'Disponible'
+                    : resource.statut === 'EN_MAINTENANCE' ? 'En maintenance' : 'Hors service',
+            })));
+            setResourceError(null);
+        } catch (e) {
+            if (!signal?.aborted) {
+                setResources([]);
+                setResourceError(e instanceof Error ? e.message : 'Impossible de charger les ressources.');
+            }
+        }
+    }, [setResources]);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        void chargerResources(controller.signal);
+        return () => controller.abort();
+    }, [chargerResources, authSubject]);
+
+    useEffect(() => {
+        if (!isManager && !isTech) return;
+        const ids = Array.from(new Set(tickets.flatMap((ticket) => [
+            ticket.createurId, ticket.technicienId, ...ticket.commentaires.map((comment) => comment.auteurId),
+        ]))).filter((id): id is string => !!id && id !== currentUser.id && !users.some((user) => user.id === id));
+        if (!ids.length) return;
+        let cancelled = false;
+        void Promise.allSettled(ids.map(getUser)).then((results) => {
+            if (cancelled) return;
+            const loaded = results.flatMap((result) => result.status === 'fulfilled' ? [toUserView(result.value)] : []);
+            if (loaded.length) setUsers((previous) => [
+                ...previous, ...loaded.filter((user) => !previous.some((entry) => entry.id === user.id)),
+            ]);
+        });
+        return () => { cancelled = true; };
+    }, [tickets, users, currentUser.id, isManager, isTech, setUsers]);
 
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
@@ -130,6 +186,8 @@ export function MaintenanceModule() {
     const [commentText, setCommentText] = useState('');
 
     const technicians = users.filter((u) => u.role === 'TECHNICIEN' && u.statut === 'Actif');
+    const ownTickets = hasLinkedProfile ? tickets.filter((ticket) => ticket.createurId === currentUser.id) : [];
+    const assignedTickets = hasLinkedProfile ? tickets.filter((ticket) => ticket.technicienId === currentUser.id) : [];
 
     const tabs = [
         ...(isManager ? [{ id: 'manage', label: 'Gestion des tickets', count: tickets.length }] : []),
@@ -138,14 +196,14 @@ export function MaintenanceModule() {
                 {
                     id: 'assigned',
                     label: 'Tickets affectés',
-                    count: tickets.filter((t) => t.technicienId === currentUser.id).length,
+                    count: assignedTickets.length,
                 },
             ]
             : []),
         {
             id: 'mine',
             label: 'Mes tickets',
-            count: tickets.filter((t) => t.createurId === currentUser.id).length,
+            count: ownTickets.length,
         },
     ];
 
@@ -153,8 +211,8 @@ export function MaintenanceModule() {
         activeTab === 'manage'
             ? tickets
             : activeTab === 'assigned'
-                ? tickets.filter((t) => t.technicienId === currentUser.id)
-                : tickets.filter((t) => t.createurId === currentUser.id);
+                ? assignedTickets
+                : ownTickets;
 
     const filteredTickets = baseTickets.filter((t) => {
         const q = search.trim().toLowerCase();
@@ -171,6 +229,9 @@ export function MaintenanceModule() {
     });
 
     const pageSize = 6;
+    useEffect(() => {
+        setPage((current) => Math.min(current, Math.max(1, Math.ceil(filteredTickets.length / pageSize))));
+    }, [filteredTickets.length]);
     const paginatedTickets = filteredTickets.slice((page - 1) * pageSize, page * pageSize);
 
     const selectedTicket = tickets.find((t) => t.id === selectedTicketId) || null;
@@ -178,23 +239,45 @@ export function MaintenanceModule() {
         ? interventions.filter((i) => i.ticketId === selectedTicket.id)
         : [];
 
+    const updateStoredTicket = (backendTicket: BackendTicket) => {
+        const updated = toFrontendTicket(backendTicket);
+        setTickets((previous) => previous.some((ticket) => ticket.id === updated.id)
+            ? previous.map((ticket) => ticket.id === updated.id ? updated : ticket)
+            : [updated, ...previous]);
+    };
+
+    const resourceNotice = resourceError && (
+        <div role="alert" className="p-3 rounded-lg border border-amber-200 dark:border-amber-800 text-sm text-amber-800 dark:text-amber-300">
+            <p>Les ressources ne sont pas disponibles : {resourceError}</p>
+            <button type="button" onClick={() => void chargerResources()} className="mt-1 underline">Réessayer le chargement des ressources</button>
+        </div>
+    );
+
     // ===== Création ticket via API (Ressource concernée optionnelle) =====
     const handleCreateTicket = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (saving || !canCreateTicket) return;
+        if (!hasLinkedProfile) {
+            showToast('error', 'Votre compte Campus Fix doit être lié à votre session pour créer un ticket.');
+            return;
+        }
         if (!newTicket.titre.trim() || !newTicket.description.trim()) {
             showToast('error', 'Veuillez remplir le titre et la description.');
             return;
         }
+        setSaving(true);
         try {
-            await maintenanceApi.createTicket({
+            const created = await maintenanceApi.createTicket({
                 titre: newTicket.titre.trim(),
                 description: newTicket.description.trim(),
-                categorie: CATEGORIE_TO_BACKEND[newTicket.categorie] as any,
-                priorite: PRIORITE_TO_BACKEND[newTicket.priorite] as any,
-                idUserCreateur: Number(currentUser.id) || 1,
-                idRessourceConcernee: newTicket.resourceId ? Number(newTicket.resourceId) : null,
+                categorie: CATEGORIE_TO_BACKEND[newTicket.categorie],
+                priorite: PRIORITE_TO_BACKEND[newTicket.priorite],
+                idUserCreateur: parsePositiveInteger(currentUser.id, 'Créateur'),
+                idRessourceConcernee: newTicket.resourceId ? parsePositiveInteger(newTicket.resourceId, 'Ressource') : null,
             });
+            updateStoredTicket(created);
             setCreateOpen(false);
+            setSelectedTicketId(String(created.idTicket));
             setNewTicket({
                 titre: '',
                 description: '',
@@ -203,55 +286,75 @@ export function MaintenanceModule() {
                 resourceId: '',
             });
             showToast('success', 'Ticket créé avec succès.');
-            await chargerTickets();
         } catch (e) {
             showToast('error', e instanceof Error ? e.message : 'Erreur de création');
+        } finally {
+            setSaving(false);
         }
     };
 
     // ===== Affectation via API =====
     const handleAssignTech = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (saving || !isManager) return;
         if (!assignTicket || !selectedTechId) {
             showToast('error', 'Veuillez sélectionner un technicien.');
             return;
         }
+        setSaving(true);
         try {
-            await maintenanceApi.affecterTechnicien(Number(assignTicket.id), Number(selectedTechId));
+            const technicianId = parsePositiveInteger(selectedTechId, 'Technicien');
+            const technician = toUserView(await getUser(technicianId));
+            if (technician.role !== 'TECHNICIEN' || technician.statut !== 'Actif') {
+                throw new Error('L’utilisateur sélectionné doit être un technicien actif.');
+            }
+            const updated = await maintenanceApi.affecterTechnicien(Number(assignTicket.id), technicianId);
+            updateStoredTicket(updated);
+            setUsers((previous) => [...previous.filter((user) => user.id !== technician.id), technician]);
             showToast('success', `Technicien affecté au ticket ${assignTicket.reference}.`);
             setAssignTicket(null);
-            await chargerTickets();
         } catch (e) {
             showToast('error', e instanceof Error ? e.message : "Erreur d'affectation");
+        } finally {
+            setSaving(false);
         }
     };
 
-    // ===== Changement de statut via API =====
-    const handleStatusChange = async (ticketId: string, statut: TicketStatus) => {
-        if (statut === 'Fermé') {
-            try {
-                await maintenanceApi.validerTicket(Number(ticketId));
-                showToast('success', 'Ticket clôturé.');
-                await chargerTickets();
-            } catch (e) {
-                showToast('error', e instanceof Error ? e.message : 'Erreur de validation');
-            }
-        } else {
-            showToast('error', 'Seul le passage à "Fermé" est supporté pour le moment.');
+    // ===== Clôture autorisée par l'API =====
+    const handleCloseTicket = async (ticketId: string) => {
+        if (saving || !isManager) return;
+        setSaving(true);
+        try {
+            updateStoredTicket(await maintenanceApi.validerTicket(Number(ticketId)));
+            showToast('success', 'Ticket clôturé.');
+        } catch (e) {
+            showToast('error', e instanceof Error ? e.message : 'Erreur de validation');
+        } finally {
+            setSaving(false);
         }
     };
 
     // ===== Commentaire via API =====
     const handleAddComment = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!selectedTicket || !commentText.trim()) return;
+        if (saving || !selectedTicket || !commentText.trim()) return;
+        if (!hasLinkedProfile) {
+            showToast('error', 'Votre compte Campus Fix doit être lié à votre session pour commenter.');
+            return;
+        }
+        setSaving(true);
         try {
-            await maintenanceApi.ajouterCommentaire(Number(selectedTicket.id), commentText.trim());
+            const created = await maintenanceApi.ajouterCommentaire(
+                Number(selectedTicket.id), commentText.trim(), parsePositiveInteger(currentUser.id, 'Auteur'),
+            );
+            setTickets((previous) => previous.map((ticket) => ticket.id === selectedTicket.id
+                ? { ...ticket, commentaires: [...ticket.commentaires, toFrontendComment(created)] } : ticket));
             setCommentText('');
             showToast('success', 'Commentaire ajouté.');
-            await chargerTickets();
         } catch (e) {
             showToast('error', e instanceof Error ? e.message : 'Erreur de commentaire');
+        } finally {
+            setSaving(false);
         }
     };
 
@@ -268,7 +371,7 @@ export function MaintenanceModule() {
                     {apiError}
                 </div>
                 <button
-                    onClick={chargerTickets}
+                    onClick={() => void chargerTickets()}
                     className="px-4 py-2 text-sm font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800"
                 >
                     Réessayer
@@ -280,10 +383,11 @@ export function MaintenanceModule() {
     // ===== Rendu : détail ticket =====
     if (selectedTicket) {
         const techUser = users.find((u) => u.id === selectedTicket.technicienId);
-        const canModifyStatus = isManager || (isTech && selectedTicket.technicienId === currentUser.id);
+        const isClosed = selectedTicket.statut === 'Fermé' || selectedTicket.statut === 'Annulé';
 
         return (
             <div className="space-y-6">
+                {resourceNotice}
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <button
                         type="button"
@@ -295,7 +399,7 @@ export function MaintenanceModule() {
                     </button>
 
                     <div className="flex flex-wrap items-center gap-2">
-                        {isManager && (
+                        {isManager && !isClosed && (
                             <button
                                 type="button"
                                 onClick={() => {
@@ -308,19 +412,15 @@ export function MaintenanceModule() {
                                 <span>Affecter un technicien</span>
                             </button>
                         )}
-                        {canModifyStatus && (
-                            <select
-                                aria-label="Changer le statut du ticket"
-                                value={selectedTicket.statut}
-                                onChange={(e) => handleStatusChange(selectedTicket.id, e.target.value as TicketStatus)}
-                                className="px-3 py-2 text-sm font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-slate-800 dark:text-slate-200"
+                        {isManager && !isClosed && (
+                            <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => void handleCloseTicket(selectedTicket.id)}
+                                className="px-3 py-2 text-sm font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-50"
                             >
-                                {STATUSES.map((s) => (
-                                    <option key={s} value={s}>
-                                        Statut : {s}
-                                    </option>
-                                ))}
-                            </select>
+                                Clôturer le ticket
+                            </button>
                         )}
                     </div>
                 </div>
@@ -392,6 +492,7 @@ export function MaintenanceModule() {
                                 <div className="flex justify-end">
                                     <button
                                         type="submit"
+                                        disabled={saving || !hasLinkedProfile || !commentText.trim()}
                                         className="px-4 py-2 text-sm font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800 cursor-pointer"
                                     >
                                         Ajouter un commentaire
@@ -428,7 +529,7 @@ export function MaintenanceModule() {
                                 <div>
                                     <dt className="text-xs text-slate-500 dark:text-slate-400">Technicien affecté</dt>
                                     <dd className="mt-0.5 font-medium text-slate-900 dark:text-slate-100">
-                                        {techUser ? `${techUser.prenom} ${techUser.nom}` : 'Non affecté'}
+                                        {techUser ? `${techUser.prenom} ${techUser.nom}` : getUserName(selectedTicket.technicienId)}
                                     </dd>
                                     {techUser && (
                                         <dd className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -443,7 +544,19 @@ export function MaintenanceModule() {
                             <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
                                 Interventions associées
                             </h3>
-                            {linkedInterventions.length === 0 ? (
+                            {!isManager && !isTech ? (
+                                <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
+                                    Le suivi détaillé des interventions est réservé aux équipes de maintenance.
+                                </p>
+                            ) : dataLoading ? (
+                                <p role="status" className="mt-3 text-sm text-slate-500 dark:text-slate-400">
+                                    Chargement des interventions…
+                                </p>
+                            ) : dataErrors.interventions ? (
+                                <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-400">
+                                    {dataErrors.interventions}
+                                </p>
+                            ) : linkedInterventions.length === 0 ? (
                                 <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
                                     Aucune intervention technique encore planifiée pour ce ticket.
                                 </p>
@@ -485,6 +598,18 @@ export function MaintenanceModule() {
                     subtitle={assignTicket ? `${assignTicket.reference} — ${assignTicket.titre}` : ''}
                 >
                     <form onSubmit={handleAssignTech} className="space-y-4">
+                        <Field label="Identifiant du technicien" required>
+                            <input
+                                type="number"
+                                min="1"
+                                step="1"
+                                required
+                                value={selectedTechId}
+                                onChange={(event) => setSelectedTechId(event.target.value)}
+                                className={inputCls}
+                            />
+                        </Field>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">Sélectionnez un technicien connu ou indiquez son identifiant Campus Fix.</p>
                         <div className="space-y-2">
                             {technicians.map((tech) => (
                                 <label
@@ -525,6 +650,7 @@ export function MaintenanceModule() {
                             </button>
                             <button
                                 type="submit"
+                                disabled={saving || !selectedTechId}
                                 className="px-4 py-2 text-sm font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800 cursor-pointer"
                             >
                                 Affecter
@@ -539,6 +665,7 @@ export function MaintenanceModule() {
     // ===== Rendu : liste des tickets =====
     return (
         <div className="space-y-6">
+            {resourceNotice}
             <TabBar
                 tabs={tabs}
                 activeTab={activeTab}
@@ -600,12 +727,23 @@ export function MaintenanceModule() {
                     </div>
                     <button
                         type="button"
-                        onClick={() => setCreateOpen(true)}
-                        className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800 whitespace-nowrap shrink-0 cursor-pointer"
+                        onClick={() => void chargerTickets()}
+                        disabled={saving}
+                        className="px-4 py-2 text-sm font-medium text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800 rounded-lg disabled:opacity-50"
                     >
-                        <Plus className="w-4 h-4" />
-                        <span>Signaler un problème</span>
+                        Actualiser
                     </button>
+                    {canCreateTicket && (
+                        <button
+                            type="button"
+                            disabled={!hasLinkedProfile || saving}
+                            onClick={() => setCreateOpen(true)}
+                            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            <Plus className="w-4 h-4" />
+                            <span>Signaler un problème</span>
+                        </button>
+                    )}
                 </div>
             </div>
 
@@ -613,8 +751,8 @@ export function MaintenanceModule() {
                 <EmptyState
                     title="Aucun ticket correspondant"
                     description="Aucun ticket ne correspond aux filtres sélectionnés ou vous n’avez pas encore créé de signalement."
-                    actionLabel="Créer un ticket"
-                    onAction={() => setCreateOpen(true)}
+                    actionLabel={canCreateTicket && hasLinkedProfile ? 'Créer un ticket' : undefined}
+                    onAction={canCreateTicket && hasLinkedProfile ? () => setCreateOpen(true) : undefined}
                 />
             ) : (
                 <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
@@ -673,7 +811,7 @@ export function MaintenanceModule() {
                                             >
                                                 Consulter
                                             </button>
-                                            {isManager && (
+                                            {isManager && t.statut !== 'Fermé' && t.statut !== 'Annulé' && (
                                                 <button
                                                     type="button"
                                                     onClick={() => {
@@ -724,7 +862,7 @@ export function MaintenanceModule() {
                                     >
                                         Consulter
                                     </button>
-                                    {isManager && (
+                                    {isManager && t.statut !== 'Fermé' && t.statut !== 'Annulé' && (
                                         <button
                                             type="button"
                                             onClick={() => {
@@ -828,6 +966,7 @@ export function MaintenanceModule() {
                         </button>
                         <button
                             type="submit"
+                            disabled={saving || !hasLinkedProfile || !canCreateTicket}
                             className="px-4 py-2 text-sm font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800 cursor-pointer"
                         >
                             Créer le ticket
@@ -843,6 +982,18 @@ export function MaintenanceModule() {
                 subtitle={assignTicket ? `${assignTicket.reference} — ${assignTicket.titre}` : ''}
             >
                 <form onSubmit={handleAssignTech} className="space-y-4">
+                    <Field label="Identifiant du technicien" required>
+                        <input
+                            type="number"
+                            min="1"
+                            step="1"
+                            required
+                            value={selectedTechId}
+                            onChange={(event) => setSelectedTechId(event.target.value)}
+                            className={inputCls}
+                        />
+                    </Field>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">Sélectionnez un technicien connu ou indiquez son identifiant Campus Fix.</p>
                     <div className="space-y-2">
                         {technicians.map((tech) => (
                             <label
@@ -883,6 +1034,7 @@ export function MaintenanceModule() {
                         </button>
                         <button
                             type="submit"
+                            disabled={saving || !selectedTechId}
                             className="px-4 py-2 text-sm font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800 cursor-pointer"
                         >
                             Affecter

@@ -31,7 +31,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/interventions", "/api/inspections/**",
                                 "/api/rapports/**", "/api/elements-inspection/**")
                             .hasAnyRole("TECHNICIEN", "RESPONSABLE_MAINTENANCE", "ADMIN")
-                        .requestMatchers(HttpMethod.PUT, "/api/inspections/**", "/api/rapports/**",
+                        .requestMatchers(HttpMethod.PUT, "/api/interventions/*", "/api/inspections/**", "/api/rapports/**",
                                 "/api/elements-inspection/**")
                             .hasAnyRole("TECHNICIEN", "RESPONSABLE_MAINTENANCE", "ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/interventions/*/prise-en-charge").hasRole("TECHNICIEN")
