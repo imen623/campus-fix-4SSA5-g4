@@ -1,0 +1,47 @@
+{
+  "database": "campusfix_greencampus",
+  "collections": [
+    {
+      "name": "alertes_ecologiques",
+      "file": "alertes_ecologiques.jsonl",
+      "indexes": [
+        {
+          "v": 2,
+          "key": {
+            "_id": 1
+          },
+          "name": "_id_"
+        }
+      ],
+      "documents": 3
+    },
+    {
+      "name": "bilans_journaliers",
+      "file": "bilans_journaliers.jsonl",
+      "indexes": [
+        {
+          "v": 2,
+          "key": {
+            "_id": 1
+          },
+          "name": "_id_"
+        }
+      ],
+      "documents": 8
+    },
+    {
+      "name": "profils_equipements",
+      "file": "profils_equipements.jsonl",
+      "indexes": [
+        {
+          "v": 2,
+          "key": {
+            "_id": 1
+          },
+          "name": "_id_"
+        }
+      ],
+      "documents": 6
+    }
+  ]
+}

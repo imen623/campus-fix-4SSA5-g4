@@ -1,0 +1,92 @@
+{
+    "exportedAt":  "2026-12-30T00:43:05.5947394Z",
+    "mysql":  {
+                  "campus_fix_user":  {
+                                          "profils":  0,
+                                          "utilisateurs":  8
+                                      },
+                  "campusfix_intervention":  {
+                                                 "codes":  5,
+                                                 "elements":  5,
+                                                 "elements_inspection":  5,
+                                                 "inspections":  5,
+                                                 "interventions":  6,
+                                                 "rapports_intervention":  5
+                                             },
+                  "maintenance":  {
+                                      "ticket":  6,
+                                      "ticket_commentaire":  0
+                                  },
+                  "lostfound_db":  {
+                                       "declarations":  8,
+                                       "reclamations":  4
+                                   },
+                  "event_db":  {
+                                   "club":  1,
+                                   "evenements":  4,
+                                   "participations":  0
+                               },
+                  "training_db":  {
+                                      "formations":  4,
+                                      "inscriptions":  5,
+                                      "presences":  0,
+                                      "sessions":  3
+                                  },
+                  "room_resource_db":  {
+                                           "reservation":  2,
+                                           "reservation_ressource":  2,
+                                           "ressource":  2
+                                       }
+              },
+    "mongodb":  {
+                    "database":  "campusfix_greencampus",
+                    "collections":  [
+                                        {
+                                            "name":  "alertes_ecologiques",
+                                            "file":  "alertes_ecologiques.jsonl",
+                                            "indexes":  [
+                                                            {
+                                                                "v":  2,
+                                                                "key":  {
+                                                                            "_id":  1
+                                                                        },
+                                                                "name":  "_id_"
+                                                            }
+                                                        ],
+                                            "documents":  3
+                                        },
+                                        {
+                                            "name":  "bilans_journaliers",
+                                            "file":  "bilans_journaliers.jsonl",
+                                            "indexes":  [
+                                                            {
+                                                                "v":  2,
+                                                                "key":  {
+                                                                            "_id":  1
+                                                                        },
+                                                                "name":  "_id_"
+                                                            }
+                                                        ],
+                                            "documents":  8
+                                        },
+                                        {
+                                            "name":  "profils_equipements",
+                                            "file":  "profils_equipements.jsonl",
+                                            "indexes":  [
+                                                            {
+                                                                "v":  2,
+                                                                "key":  {
+                                                                            "_id":  1
+                                                                        },
+                                                                "name":  "_id_"
+                                                            }
+                                                        ],
+                                            "documents":  6
+                                        }
+                                    ]
+                },
+    "keycloak":  {
+                     "password":  "Voir README.md / AccountPassword du script",
+                     "users":  8
+                 }
+}

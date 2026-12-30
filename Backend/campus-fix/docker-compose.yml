@@ -26,8 +26,8 @@ x-app-environment: &app-environment
   TZ: Africa/Tunis
   JAVA_TOOL_OPTIONS: '-Xms64m -Xmx256m -XX:ActiveProcessorCount=2'
   EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:8761/eureka/
-  # L'emetteur reste l'adresse du navigateur ; les cles sont lues sur le reseau Docker.
-  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI: http://localhost:8180/realms/campus-fix
+  # Adresse publique du navigateur ; lecture des cles sur le reseau Docker.
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI: "${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}/realms/campus-fix"
   SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://keycloak:8080/realms/campus-fix/protocol/openid-connect/certs
 
 x-database-environment: &database-environment
@@ -43,6 +43,8 @@ x-app: &app
   restart: unless-stopped
   mem_limit: 512m
   depends_on: &app-dependencies
+    mysql-seed:
+      condition: service_completed_successfully
     eureka:
       condition: service_healthy
     keycloak:
@@ -105,6 +107,32 @@ services:
     volumes:
       - room-resource-db-data:/var/lib/mysql
 
+  # Charge la copie locale avant le demarrage des applications, sans ecraser les bases remplies.
+  mysql-seed:
+    image: mysql:8.4
+    mem_limit: 256m
+    entrypoint: ["bash", "/import-mysql.sh"]
+    environment:
+      MYSQL_PWD: "${DB_PASSWORD:-}"
+    volumes:
+      - ./microservices/deployment/seed:/seed:ro
+      - ./microservices/deployment/import-mysql.sh:/import-mysql.sh:ro
+    depends_on:
+      user-db:
+        condition: service_healthy
+      intervention-db:
+        condition: service_healthy
+      maintenance-db:
+        condition: service_healthy
+      lost-found-db:
+        condition: service_healthy
+      event-db:
+        condition: service_healthy
+      training-workshop-db:
+        condition: service_healthy
+      room-resource-db:
+        condition: service_healthy
+
   mongodb:
     image: mongo:8.0
     restart: unless-stopped
@@ -143,6 +171,17 @@ services:
         }
         quit(1);
 
+  mongodb-seed:
+    image: mongo:8.0
+    mem_limit: 256m
+    entrypoint: ["mongosh", "--host", "mongodb", "--quiet", "/import-mongodb.js"]
+    volumes:
+      - ./microservices/deployment/seed:/seed:ro
+      - ./microservices/deployment/import-mongodb.js:/import-mongodb.js:ro
+    depends_on:
+      mongodb-init:
+        condition: service_completed_successfully
+
   rabbitmq:
     image: rabbitmq:4-management
     restart: unless-stopped
@@ -174,14 +213,17 @@ services:
       JAVA_OPTS_KC_HEAP: '-Xms128m -Xmx512m'
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Definir KEYCLOAK_ADMIN_PASSWORD dans .env}
-      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME: "${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}"
+      KC_PROXY_HEADERS: "${KEYCLOAK_PROXY_HEADERS:-xforwarded}"
+      FRONTEND_PUBLIC_URL: "${FRONTEND_PUBLIC_URL:-http://localhost:3000}"
+      GATEWAY_PUBLIC_URL: "${GATEWAY_PUBLIC_URL:-http://localhost:8089}"
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HEALTH_ENABLED: "true"
     ports:
-      - "127.0.0.1:8180:8080"
+      - "${CAMPUS_WEB_BIND_ADDRESS:-127.0.0.1}:8180:8080"
     volumes:
       - keycloak-data:/opt/keycloak/data
-      - ./keycloak/realm-export.json:/opt/keycloak/data/import/campus-fix-realm.json:ro
+      - ./microservices/deployment/seed/keycloak/campus-fix-realm.json:/opt/keycloak/data/import/campus-fix-realm.json:ro
     healthcheck:
       test:
         - CMD
@@ -333,7 +375,7 @@ services:
       - "127.0.0.1:8099:8099"
     depends_on:
       <<: *app-dependencies
-      mongodb-init:
+      mongodb-seed:
         condition: service_completed_successfully
 
   gateway:
@@ -342,14 +384,19 @@ services:
     environment:
       <<: *app-environment
       KEYCLOAK_BACKCHANNEL_URI: http://keycloak:8080/realms/campus-fix
+      GATEWAY_LOGOUT_REDIRECT_URI: "${GATEWAY_PUBLIC_URL:-http://localhost:8089}/swagger-ui.html"
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
     ports:
-      - "127.0.0.1:8089:8089"
+      - "${CAMPUS_WEB_BIND_ADDRESS:-127.0.0.1}:8089:8089"
 
   frontend:
-    build: ../../Frontend
+    build:
+      context: ../../Frontend
+      args:
+        VITE_KEYCLOAK_URL: "${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}"
     restart: unless-stopped
     ports:
-      - "127.0.0.1:3000:8080"
+      - "${CAMPUS_WEB_BIND_ADDRESS:-127.0.0.1}:3000:8080"
     depends_on:
       gateway:
         condition: service_started

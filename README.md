@@ -55,7 +55,27 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Compose initialise les dépendances, le replica set MongoDB et le realm Keycloak. Les bases sont conservées dans des volumes. Pour arrêter les conteneurs : `docker compose stop`. Choisir un mode de lancement pour éviter les conflits de ports.
+Compose initialise les dépendances, le replica set MongoDB et le realm Keycloak avec les comptes de démonstration. Il charge la copie des bases locales dans les bases vides, avant de lancer les services. Les bases déjà remplies sont conservées, dans des volumes. Pour arrêter les conteneurs : `docker compose stop`. Choisir un mode de lancement pour éviter les conflits de ports.
+
+## Retrouver les données locales sur Killercoda
+
+La copie des **7 bases MySQL et de MongoDB GreenCampus** est incluse dans `Backend/campus-fix/microservices/deployment/seed/`. Inclure ce dossier, le Compose et ce README dans le commit/push habituel.
+
+Sur Killercoda, choisir l'environnement **Ubuntu 4 GB**, cloner ou mettre à jour le dépôt, puis lancer depuis sa racine :
+
+```bash
+bash Backend/campus-fix/microservices/deployment/start-killercoda.sh
+```
+
+Ce script compile les services sans tests, construit les images, adapte les adresses Keycloak et recharge automatiquement les données dans les bases vides. Ouvrir le lien **Application** affiché à la fin, puis se connecter avec **`admin-campus` / `azerty`**. Les autres comptes du tableau ci-dessous utilisent aussi `azerty` dans cette copie ; leurs identifiants Keycloak sont conservés pour garder les liens avec les données.
+
+Pour mettre à jour la copie après une modification des données sur ton PC, exécuter localement, depuis la racine du dépôt, puis refaire le commit/push :
+
+```powershell
+.\Backend\campus-fix\microservices\deployment\export-local-data.ps1
+```
+
+L'export lit MySQL local et MongoDB, sans les modifier. Les volumes conservent les changements pendant la session Killercoda ; une nouvelle session repart de la copie incluse dans Git. Un `git push` seul ne copie pas une base en cours d'exécution.
 
 ## Ports et accès
 
@@ -84,7 +104,7 @@ Compose initialise les dépendances, le replica set MongoDB et le realm Keycloak
 
 ## Comptes de démonstration
 
-Comptes utilisés dans la base locale ; sur une installation neuve, les créer dans le realm **`campus-fix`**, attribuer le rôle correspondant et définir leur mot de passe dans **Credentials**. L’export backend fournit les clients et rôles, mais ne crée pas ces comptes humains.
+La copie Docker/Killercoda crée les comptes ci-dessous dans le realm **`campus-fix`** avec le mot de passe **`azerty`**. Pour une installation native neuve utilisant seulement `keycloak/realm-export.json`, créer ces comptes et leurs rôles dans Keycloak.
 
 | Identifiant | Rôle |
 |---|---|
@@ -96,7 +116,7 @@ Comptes utilisés dans la base locale ; sur une installation neuve, les créer d
 | `gestionnaire-parking` | `GESTIONNAIRE_PARKING` |
 | `gestionnaire-objets` | `GESTIONNAIRE_OBJETS_TROUVES` |
 
-Les mots de passe applicatifs sont ceux définis dans Keycloak ; aucun mot de passe commun n’est fourni dans le dépôt. Lier chaque fiche **User** au compte Keycloak avec `keycloakId = sub` du jeton. Les clients utilisés sont `campusfix-frontend` et `campusfix-gateway`, avec l’audience API `campusfix-api`.
+Les comptes locaux gardent leurs mots de passe Keycloak. La copie de démonstration utilise `azerty` et conserve le lien de chaque fiche **User** : `keycloakId = sub` du jeton. Les clients utilisés sont `campusfix-frontend` et `campusfix-gateway`, avec l’audience API `campusfix-api`.
 
 Pour des volumes Docker neufs, `.env.example` initialise la console Keycloak avec **`admin` / `admin`** dans le realm `master`, RabbitMQ avec **`guest` / `guest`** et MySQL avec **`root` sans mot de passe**. Ces valeurs sont destinées à la démonstration locale.
 
