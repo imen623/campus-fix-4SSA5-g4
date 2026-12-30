@@ -2,6 +2,7 @@ package tn.esprit.campusfix.intervention;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -198,10 +199,14 @@ class InterventionRequestDtoTests {
     void rapportPostAndPutResolveParentIdsWithoutChangingParents() throws Exception {
         Intervention firstParent = parentIntervention("Parent rapport initial");
         Intervention nextParent = parentIntervention("Parent rapport suivant");
+        ZoneId reportZone = ZoneId.of("Africa/Tunis");
+        LocalDateTime reportCreationLowerBound = LocalDateTime.now(reportZone).minusSeconds(1);
         create("rapports", rapportBody(firstParent.getId(), "Travaux initiaux"));
         RapportIntervention created = only(rapportRepository.findAll());
         assertThat(created.getId()).isNotEqualTo(CLIENT_ID);
         assertThat(created.getIntervention().getId()).isEqualTo(firstParent.getId());
+        assertThat(created.getDateRapport()).isNotNull()
+                .isBetween(reportCreationLowerBound, LocalDateTime.now(reportZone).plusSeconds(1));
 
         Map<String, Object> body = rapportBody(nextParent.getId(), "Travaux modifies");
         body.put("dateRapport", BUSINESS_DATE.plusDays(1).toString());
@@ -213,7 +218,8 @@ class InterventionRequestDtoTests {
         assertThat(updated.getId()).isEqualTo(created.getId());
         assertThat(updated.getIntervention().getId()).isEqualTo(nextParent.getId());
         assertThat(updated.getTravauxEffectues()).isEqualTo("Travaux modifies");
-        assertThat(updated.getDateRapport()).isEqualTo(BUSINESS_DATE.plusDays(1));
+        // La date est definie par le serveur a la creation et reste immuable sur PUT.
+        assertThat(updated.getDateRapport()).isEqualTo(created.getDateRapport());
         assertThat(updated.getResultat()).isEqualTo("Reparation terminee");
         assertThat(updated.getRemarques()).isEqualTo("Remarque modifiee");
         assertInterventionParentUnchanged(firstParent);

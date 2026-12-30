@@ -225,9 +225,12 @@ class InterventionSecurityTests {
         mvc.perform(post("/api/codes").header("Authorization", "Bearer technicien-test")
                 .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isForbidden());
+        when(userClient.retrieveCurrentUser("Bearer technicien-test")).thenReturn(
+                new TechnicienIdentityResponse(7L, "keycloak-technicien-7", "TECHNICIEN", "ACTIF"));
         mvc.perform(patch("/api/interventions/{id}/status", saved.getId())
                 .param("statut", "EN_COURS").header("Authorization", "Bearer technicien-test"))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk()).andExpect(jsonPath("$.statut").value("EN_COURS"));
+        verify(userClient).retrieveCurrentUser("Bearer technicien-test");
         verify(rabbitTemplate).convertAndSend(eq("interventionQueue"), anyString());
     }
 
