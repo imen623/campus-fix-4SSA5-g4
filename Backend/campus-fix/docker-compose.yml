@@ -278,7 +278,24 @@ services:
 
   intervention:
     <<: *app
+    image: campusfix-intervention:latest
     build: ./microservices/intervention
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/8088;
+          printf 'GET /actuator/health HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3;
+          read -r status <&3;
+          [[ "$$status" == *" 200"* ]];
+          body=$$(cat <&3);
+          [[ "$$body" == *'"status":"UP"'* ]]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
     environment:
       <<: [*app-environment, *database-environment, *messaging-environment]
       SERVER_PORT: "8088"

@@ -12,6 +12,7 @@ pipeline {
         SONAR_HOST_URL = 'http://127.0.0.1:9000'
         INTERVENTION_DIR = 'Backend/campus-fix/microservices/intervention'
         DOCKER_DESKTOP_CLI = '/mnt/c/Users/hachi/AppData/Local/Programs/DockerDesktop/resources/bin/docker.exe'
+        DEPLOY_COMPOSE_DIR = 'C:/Users/hachi/Documents/esprit/4ssa5/AWD/campus-fix/Backend/campus-fix'
     }
 
     stages {
@@ -55,6 +56,32 @@ pipeline {
                                 --tag campusfix-intervention:latest -
                     '''
                 }
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                sh '''#!/usr/bin/env bash
+                    set -euo pipefail
+                    image="campusfix-intervention:${BUILD_NUMBER}"
+                    compose=("$DOCKER_DESKTOP_CLI" --context desktop-linux compose
+                        --project-name campus-fix
+                        --project-directory "$DEPLOY_COMPOSE_DIR"
+                        --env-file "$DEPLOY_COMPOSE_DIR/.env"
+                        --file "$DEPLOY_COMPOSE_DIR/docker-compose.yml")
+
+                    "$DOCKER_DESKTOP_CLI" --context desktop-linux image inspect "$image" --format 'Image a deployer: {{.Id}}'
+                    current_container="$("${compose[@]}" ps --status running --quiet intervention | tr -d '\\r')"
+                    if [[ -z "$current_container" ]]; then
+                        echo 'Demarrez la stack campus-fix avec Docker Compose avant le build Jenkins.' >&2
+                        exit 1
+                    fi
+
+                    printf 'services:\\n  intervention:\\n    image: %s\\n' "$image" |
+                        "${compose[@]}" --file - up -d --no-deps --no-build --pull never \\
+                            --wait --wait-timeout 240 intervention
+                    "${compose[@]}" ps intervention
+                '''
             }
         }
     }
